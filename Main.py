@@ -1,261 +1,379 @@
+import customtkinter as ctk
+from tkinter import messagebox, filedialog
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
 import os
 import threading
-import traceback
 from yt_dlp import YoutubeDL
 import re
+
+# Set theme and appearance
+ctk.set_appearance_mode("System")  # Modes: system (default), light, dark
+ctk.set_default_color_theme("blue")  # Themes: blue (default), dark-blue, green
 
 class VideoDownloader:
     def __init__(self, root):
         self.root = root
         self.root.title("▶️ YouTube Video Downloader")
-        self.root.geometry("1200x1000")
-        self.root.minsize(1200, 500)
-        self.formats = {
-            '360p': 'bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best[height<=360]',
-            '480p': 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480]',
-            '720p': 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]',
-            '1080p': 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080]',
-            '2k': 'bestvideo[height<=1440][ext=mp4]+bestaudio[ext=m4a]/best[height<=1440]',
-            'best': 'bestvideo+bestaudio/best',
-            'audio': 'bestaudio/best'
-        }
+        self.root.geometry("1100x850")
+        self.root.minsize(900, 600)
+
         self.stop_download_flag = threading.Event()
         self.pause_download_flag = threading.Event()
         self.download_thread = None
         self.log_window = None
         self.about_window = None
+
+        self.url_placeholder = "🔗 Paste YouTube URL here..."
+
         self.create_widgets()
 
     def create_widgets(self):
-        default_font = ("Times New Roman", 16)
-        self.root.option_add("*Font", default_font)
-        style = ttk.Style()
-        style.configure("TButton", font=default_font)
-        style.configure("TLabel", font=default_font)
-        style.configure("TCheckbutton", font=default_font)
-        style.configure("TRadiobutton", font=default_font)
-        style.configure("TLabelFrame", font=("Times New Roman", 16, "bold"))
+        # Create a scrollable frame for the main content to ensure it fits on smaller screens
+        main = ctk.CTkScrollableFrame(self.root, fg_color="transparent")
+        main.pack(fill="both", expand=True, padx=20, pady=20)
 
-        main = ttk.Frame(self.root, padding="10")
-        main.pack(fill="both", expand=True)
+        # Header
+        header_font = ctk.CTkFont(family="Segoe UI", size=32, weight="bold")
+        ctk.CTkLabel(main, text="YouTube Downloader", font=header_font).pack(pady=(0, 20))
 
-        ttk.Label(main, text="YouTube Video/playlist Downloader", font=("Copperplate Gothic Light", 40, "bold")).pack(pady=(5, 10))
+        # --- 1. SOURCE SECTION ---
+        source_frame = ctk.CTkFrame(main)
+        source_frame.pack(fill="x", pady=(0, 15), padx=10)
 
-        url_frame = ttk.Frame(main)
-        url_frame.pack(fill="x", expand=True, pady=(0, 10))
+        ctk.CTkLabel(source_frame, text="1. Source & File Details", font=ctk.CTkFont(weight="bold", size=16)).pack(anchor="w", padx=15, pady=(10, 5))
 
-        ttk.Label(url_frame, text="📁File Name:").pack(side="left", padx=(10, 4))
-        self.file_name_var = tk.StringVar()
-        ttk.Entry(url_frame, textvariable=self.file_name_var, font=default_font, width=18).pack(side="left", padx=(0, 20), ipady=3)
+        # URL Input
+        url_container = ctk.CTkFrame(source_frame, fg_color="transparent")
+        url_container.pack(fill="x", padx=15, pady=5)
 
-        self.url_var = tk.StringVar()
-        url_entry = ttk.Entry(url_frame, textvariable=self.url_var, font=("Times New Roman", 15), width=50, justify="left")
-        url_entry.pack(side="left", ipady=6, padx=(0, 20))
-        url_entry.insert(0, "🔗 YouTube Link ")
+        self.url_var = ctk.StringVar(value=self.url_placeholder)
+        self.url_entry = ctk.CTkEntry(url_container, textvariable=self.url_var, font=ctk.CTkFont(size=14), height=40)
+        self.url_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
 
-        url_entry.bind("<FocusIn>", lambda e: self.url_var.set("") if self.url_var.get() == "🔗 YouTube Link " else None)
-        url_entry.bind("<FocusOut>", lambda e: self.url_var.set("🔗 YouTube Link: Paste your URL here ") if not self.url_var.get() else None)
+        self.url_entry.bind("<FocusIn>", self.on_url_focus_in)
+        self.url_entry.bind("<FocusOut>", self.on_url_focus_out)
 
-        btns_frame = ttk.Frame(url_frame)
-        btns_frame.pack(side="right", padx=(10, 10))
-        ttk.Button(btns_frame, text="📝Paste", command=self.paste_url).pack(side="left", ipadx=14, ipady=8, padx=(0, 8))
-        ttk.Button(btns_frame, text="🗑️Clear", command=lambda: self.url_var.set("")).pack(side="left", ipadx=10, ipady=8)
+        ctk.CTkButton(url_container, text="📋 Paste", width=80, height=40, command=self.paste_url).pack(side="left", padx=(0, 5))
+        ctk.CTkButton(url_container, text="🗑️ Clear", width=80, height=40, fg_color="#E74C3C", hover_color="#C0392B", command=self.clear_url).pack(side="left")
 
-        self.info_frame = ttk.LabelFrame(main, text="🧠Video Details", padding="10")
-        self.info_frame.pack(fill="x", pady=(0, 10))
-        self.info_text = tk.Text(self.info_frame, height=6, state="disabled", font=("Times New Roman", 13))
-        self.info_text.pack(fill="x", expand=True)
-        ttk.Button(self.info_frame, text="📥 Fetch Info", command=self.fetch_video_details).pack(anchor="e", pady=4)
+        # File details
+        file_container = ctk.CTkFrame(source_frame, fg_color="transparent")
+        file_container.pack(fill="x", padx=15, pady=(5, 15))
 
-        action_frame = ttk.Frame(main)
-        action_frame.pack(fill="x", pady=10)
+        ctk.CTkLabel(file_container, text="Custom Filename (Optional):").pack(side="left", padx=(0, 10))
+        self.file_name_var = ctk.StringVar()
+        ctk.CTkEntry(file_container, textvariable=self.file_name_var, width=200).pack(side="left", padx=(0, 20))
 
-        ttk.Label(action_frame, text="Type:", font=("Times New Roman", 15)).pack(side="left", padx=(0, 10))
-        self.download_type = tk.StringVar(value="Video🎥")
-        type_combo = ttk.Combobox(action_frame, textvariable=self.download_type, values=["Video🎥", "Playlist📁🎬"], font=("Times New Roman", 15), state="readonly", width=10)
-        type_combo.pack(side="left", padx=(0, 30), ipadx=8, ipady=6)
+        ctk.CTkLabel(file_container, text="Download Type:").pack(side="left", padx=(0, 10))
+        self.download_type = ctk.StringVar(value="Video")
+        ctk.CTkOptionMenu(file_container, variable=self.download_type, values=["Video", "Playlist"], width=120).pack(side="left", padx=(0, 20))
 
-        download_btn_frame = ttk.Frame(action_frame)
-        download_btn_frame.pack(side="left", padx=20)
-        ttk.Button(download_btn_frame, text="Download 💾", command=self.start_download).pack(side="left", ipadx=10, ipady=8, padx=(0, 10))
+        ctk.CTkButton(file_container, text="🔍 Fetch Details", command=self.fetch_video_details).pack(side="right")
 
-        self.pause_btn = ttk.Button(download_btn_frame, text="⏸ Pause", command=self.toggle_pause, state="disabled")
-        self.pause_btn.pack(side="left", ipadx=10, ipady=8, padx=(0, 10))
+        # --- 2. VIDEO INFO SECTION ---
+        info_frame = ctk.CTkFrame(main)
+        info_frame.pack(fill="x", pady=(0, 15), padx=10)
 
-        self.stop_btn = ttk.Button(download_btn_frame, text="⏹ Stop", command=self.stop_download, state="disabled")
-        self.stop_btn.pack(side="left", ipadx=10, ipady=8)
+        ctk.CTkLabel(info_frame, text="2. Video Information", font=ctk.CTkFont(weight="bold", size=16)).pack(anchor="w", padx=15, pady=(10, 5))
 
-        options = ttk.Frame(main)
-        options.pack(fill="x", pady=4)
+        self.info_text = ctk.CTkTextbox(info_frame, height=100, font=ctk.CTkFont(size=13), state="disabled")
+        self.info_text.pack(fill="x", padx=15, pady=(0, 15))
 
-        format_frame = ttk.LabelFrame(options, text="📼Format", padding="5")
-        format_frame.pack(side="left", padx=20, fill="y")
-        format_inner = ttk.Frame(format_frame)
-        format_inner.pack()
+        # --- 3. SETTINGS SECTION ---
+        settings_frame = ctk.CTkFrame(main)
+        settings_frame.pack(fill="x", pady=(0, 15), padx=10)
 
-        self.format_type_var = tk.StringVar(value="Video🎥")
-        type_combo = ttk.Combobox(format_inner, textvariable=self.format_type_var, values=["Video🎥", "Audio🎵"], font=("Times New Roman", 16), state="readonly", width=10)
-        type_combo.pack(anchor="w", pady=(0, 10))
+        ctk.CTkLabel(settings_frame, text="3. Download Settings", font=ctk.CTkFont(weight="bold", size=16)).pack(anchor="w", padx=15, pady=(10, 5))
 
-        self.format_var = tk.StringVar()
-        self.format_radio_frame = ttk.Frame(format_inner)
+        settings_grid = ctk.CTkFrame(settings_frame, fg_color="transparent")
+        settings_grid.pack(fill="x", padx=15, pady=(0, 15))
+
+        # Column 1: Format
+        col1 = ctk.CTkFrame(settings_grid, fg_color="transparent")
+        col1.pack(side="left", fill="both", expand=True)
+        ctk.CTkLabel(col1, text="Format Type:", font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(0, 5))
+
+        self.format_type_var = ctk.StringVar(value="Video")
+        ctk.CTkOptionMenu(col1, variable=self.format_type_var, values=["Video", "Audio"], command=self.update_format_radios).pack(anchor="w", pady=(0, 10))
+
+        self.format_var = ctk.StringVar(value="mp4")
+        self.format_radio_frame = ctk.CTkFrame(col1, fg_color="transparent")
         self.format_radio_frame.pack(anchor="w")
+        self.update_format_radios(self.format_type_var.get())
 
-        def update_format_radios(*args):
-            for widget in self.format_radio_frame.winfo_children():
-                widget.destroy()
-            if self.format_type_var.get() == "Audio":
-                self.format_var.set("mp3")
-                for fmt in ["mp3", "m4a", "wav"]:
-                    ttk.Radiobutton(self.format_radio_frame, text=fmt.upper(), variable=self.format_var, value=fmt).pack(anchor="w", pady=4)
-            else:
-                self.format_var.set("mp4")
-                for fmt in ["mp4", "webm", "mkv"]:
-                    ttk.Radiobutton(self.format_radio_frame, text=fmt.upper(), variable=self.format_var, value=fmt).pack(anchor="w", pady=4)
+        # Column 2: Quality
+        col2 = ctk.CTkFrame(settings_grid, fg_color="transparent")
+        col2.pack(side="left", fill="both", expand=True)
+        ctk.CTkLabel(col2, text="Video Quality:", font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(0, 5))
 
-        self.format_type_var.trace_add("write", update_format_radios)
-        update_format_radios()
+        self.quality_var = ctk.StringVar(value="720p")
+        qualities = [("360p", "360p"), ("480p", "480p"), ("720p", "720p"),
+                     ("1080p", "1080p"), ("2K", "2k"), ("Best Overall", "best")]
 
-        quality_frame = ttk.LabelFrame(options, text="🎚️Quality", padding=8)
-        quality_frame.pack(side="left", padx=20, fill="y")
+        q_frame1 = ctk.CTkFrame(col2, fg_color="transparent")
+        q_frame1.pack(anchor="w")
+        q_frame2 = ctk.CTkFrame(col2, fg_color="transparent")
+        q_frame2.pack(anchor="w")
 
-        self.quality_var = tk.StringVar(value="720p")
-        quality_options = [("360p", 0, 0), ("480p", 1, 0), ("720p", 2, 0), ("1080p", 0, 1), ("2k", 1, 1), ("best", 2, 1)]
+        for i, (text, val) in enumerate(qualities):
+            parent = q_frame1 if i < 3 else q_frame2
+            ctk.CTkRadioButton(parent, text=text, variable=self.quality_var, value=val).pack(side="left", padx=(0, 15), pady=5)
 
-        for text, row, col in quality_options:
-            label = text.upper() if text != "best" else "BEST"
-            ttk.Radiobutton(quality_frame, text=label, variable=self.quality_var, value=text).grid(row=row, column=col, sticky="w", padx=20, pady=10)
+        # Column 3: Location & Subtitles
+        col3 = ctk.CTkFrame(settings_grid, fg_color="transparent")
+        col3.pack(side="left", fill="both", expand=True)
+        ctk.CTkLabel(col3, text="Save Location:", font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(0, 5))
 
-        self.settings_frame = ttk.LabelFrame(options, text="Settings ⚙️", padding="16")
-        self.settings_frame.pack(side="right", padx=20, fill="y")
-        self.path_var = tk.StringVar(value=os.path.expanduser("~/Downloads/"))
-        ttk.Entry(self.settings_frame, textvariable=self.path_var, font=("Times New Roman", 16)).pack(fill="x", pady=6, ipady=6)
-        ttk.Button(self.settings_frame, text="🔎Browse", command=self.browse_path).pack(fill="x", pady=6, ipadx=14, ipady=8)
-        self.sub_var = tk.BooleanVar()
-        ttk.Checkbutton(self.settings_frame, text="Subtitles 🗣️", variable=self.sub_var).pack(anchor="w", pady=6)
+        loc_frame = ctk.CTkFrame(col3, fg_color="transparent")
+        loc_frame.pack(fill="x", pady=(0, 10))
 
-        self.progress = ttk.Progressbar(main, mode="indeterminate")
-        self.progress.pack(fill="x", pady=16)
+        self.path_var = ctk.StringVar(value=os.path.expanduser("~/Downloads/"))
+        ctk.CTkEntry(loc_frame, textvariable=self.path_var).pack(side="left", fill="x", expand=True, padx=(0, 5))
+        ctk.CTkButton(loc_frame, text="Browse", width=60, command=self.browse_path).pack(side="left")
 
-        logs_btn_frame = ttk.Frame(main)
-        logs_btn_frame.pack(pady=12)
-        self.show_logs = ttk.Button(logs_btn_frame, text="📜Show Logs", command=self.open_log_window)
-        self.show_logs.pack(side="left", ipadx=20, ipady=10, padx=(0, 10))
-        self.about_btn = ttk.Button(logs_btn_frame, text="ℹ   About", command=self.open_about_window)
-        self.about_btn.pack(side="left", ipadx=20, ipady=10)
+        self.sub_var = ctk.BooleanVar(value=False)
+        ctk.CTkCheckBox(col3, text="Download Subtitles", variable=self.sub_var).pack(anchor="w", pady=5)
 
-        self.status = tk.StringVar(value="Idle")
-        ttk.Label(main, textvariable=self.status, font=("Times New Roman", 12, "italic")).pack(anchor="w", pady=(5, 0))
+        # --- 4. PROGRESS & ACTIONS ---
+        progress_frame = ctk.CTkFrame(main)
+        progress_frame.pack(fill="x", pady=(0, 10), padx=10)
+
+        self.progress = ctk.CTkProgressBar(progress_frame, mode="indeterminate")
+        self.progress.pack(fill="x", padx=15, pady=(15, 5))
+        self.progress.set(0)
+
+        self.status = ctk.StringVar(value="Idle")
+        ctk.CTkLabel(progress_frame, textvariable=self.status, font=ctk.CTkFont(slant="italic")).pack(padx=15, pady=(0, 10))
+
+        actions_frame = ctk.CTkFrame(main, fg_color="transparent")
+        actions_frame.pack(fill="x", padx=10, pady=10)
+
+        self.download_btn = ctk.CTkButton(actions_frame, text="▶️ Start Download", font=ctk.CTkFont(weight="bold", size=15), height=45, fg_color="#2ECC71", hover_color="#27AE60", command=self.start_download)
+        self.download_btn.pack(side="left", padx=(0, 10), expand=True, fill="x")
+
+        self.pause_btn = ctk.CTkButton(actions_frame, text="⏸️ Pause", height=45, state="disabled", command=self.toggle_pause)
+        self.pause_btn.pack(side="left", padx=(0, 10), expand=True, fill="x")
+
+        self.stop_btn = ctk.CTkButton(actions_frame, text="⏹️ Stop", height=45, fg_color="#E74C3C", hover_color="#C0392B", state="disabled", command=self.stop_download)
+        self.stop_btn.pack(side="left", padx=(0, 10), expand=True, fill="x")
+
+        ctk.CTkButton(actions_frame, text="📜 Logs", height=45, fg_color="#34495E", hover_color="#2C3E50", command=self.open_log_window).pack(side="left", padx=(0, 10), expand=True, fill="x")
+        ctk.CTkButton(actions_frame, text="ℹ️ About", height=45, fg_color="#34495E", hover_color="#2C3E50", command=self.open_about_window).pack(side="left", expand=True, fill="x")
+
+    def update_format_radios(self, selected_type):
+        for widget in self.format_radio_frame.winfo_children():
+            widget.destroy()
+
+        if selected_type == "Audio":
+            self.format_var.set("mp3")
+            formats = ["mp3", "m4a", "wav"]
+        else:
+            self.format_var.set("mp4")
+            formats = ["mp4", "webm", "mkv"]
+
+        for i, fmt in enumerate(formats):
+            ctk.CTkRadioButton(self.format_radio_frame, text=fmt.upper(), variable=self.format_var, value=fmt).pack(side="left", padx=(0, 15), pady=5)
+
+    def on_url_focus_in(self, event):
+        if self.url_var.get() == self.url_placeholder:
+            self.url_var.set("")
+
+    def on_url_focus_out(self, event):
+        if not self.url_var.get():
+            self.url_var.set(self.url_placeholder)
 
     def paste_url(self):
         try:
-            self.url_var.set(self.root.clipboard_get().strip())
+            url = self.root.clipboard_get().strip()
+            if url:
+                self.url_var.set(url)
+                self.status.set("✅ URL pasted from clipboard")
         except:
-            messagebox.showwarning("Error", "Clipboard empty")
+            messagebox.showwarning("Clipboard Empty", "Nothing found in clipboard")
+
+    def clear_url(self):
+        self.url_var.set("")
+        self.url_entry.focus()
 
     def browse_path(self):
         folder = filedialog.askdirectory(initialdir=self.path_var.get())
         if folder:
-            self.path_var.set(folder + "/")
+            self.path_var.set(folder + os.sep)
+
+    def fetch_video_details(self):
+        url = self.url_var.get().strip()
+        if not url or url == self.url_placeholder:
+            messagebox.showwarning("Missing URL", "Please enter a valid YouTube URL first")
+            return
+
+        self.status.set("🔍 Fetching video info...")
+
+        def fetch():
+            try:
+                ydl_opts = {'quiet': True, 'no_warnings': True, 'skip_download': True, 'extract_flat': False}
+                with YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(url, download=False)
+
+                    if 'entries' in info:
+                        title = info.get('title', 'Unknown Playlist')
+                        count = len([e for e in info.get('entries', []) if e])
+                        details = f"📁 PLAYLIST: {title}\n"
+                        details += f"🎥 Total Videos: {count}\n"
+                    else:
+                        title = info.get('title', 'Unknown Title')
+                        duration = info.get('duration', 0)
+                        uploader = info.get('uploader', 'Unknown')
+                        view_count = info.get('view_count', 'Unknown')
+
+                        mins, secs = divmod(duration or 0, 60)
+
+                        details = f"🎥 TITLE: {title}\n"
+                        details += f"⏱️ DURATION: {mins}:{secs:02d}\n"
+                        details += f"👤 UPLOADER: {uploader}\n"
+                        if isinstance(view_count, int):
+                            details += f"👁️ VIEWS: {view_count:,}"
+                        else:
+                            details += f"👁️ VIEWS: {view_count}"
+
+                    self.root.after(0, lambda: self._update_info_text(details))
+                    self.root.after(0, lambda: self.status.set("✅ Details loaded"))
+            except Exception as e:
+                self.root.after(0, lambda: self.status.set("❌ Failed to fetch info"))
+                self.root.after(0, lambda: self._update_info_text(f"Error fetching info: {str(e)}"))
+
+        threading.Thread(target=fetch, daemon=True).start()
+
+    def _update_info_text(self, text):
+        self.info_text.configure(state="normal")
+        self.info_text.delete("1.0", "end")
+        self.info_text.insert("end", text)
+        self.info_text.configure(state="disabled")
 
     def open_log_window(self):
         if self.log_window and self.log_window.winfo_exists():
             self.log_window.lift()
             return
-        self.log_window = tk.Toplevel(self.root)
-        self.log_window.title("Download Log")
-        self.log_window.geometry("700x300")
-        self.log_window.protocol("WM_DELETE_WINDOW", self.close_log_window)
-        log_frame = ttk.Frame(self.log_window, padding="10")
-        log_frame.pack(fill="both", expand=True)
-        self.log_text = tk.Text(log_frame, height=10, state="disabled", font=("Times New Roman", 14))
-        self.log_text.pack(fill="both", expand=True)
-        clear_btn = ttk.Button(log_frame, text="Clear Log", command=self.clear_log)
-        clear_btn.pack(pady=6)
 
-    def close_log_window(self):
-        if self.log_window:
-            self.log_window.destroy()
-            self.log_window = None
+        self.log_window = ctk.CTkToplevel(self.root)
+        self.log_window.title("📜 Download Logs")
+        self.log_window.geometry("800x400")
+        self.log_window.transient(self.root)
+
+        self.log_text = ctk.CTkTextbox(self.log_window, font=ctk.CTkFont(family="Consolas", size=12))
+        self.log_text.pack(fill="both", expand=True, padx=10, pady=(10, 5))
+        self.log_text.configure(state="disabled")
+
+        ctk.CTkButton(self.log_window, text="Clear Logs", command=lambda: self._act_on_log("clear")).pack(pady=10)
+
+    def _act_on_log(self, action, msg=""):
+        if hasattr(self, 'log_text') and self.log_text.winfo_exists():
+            self.log_text.configure(state="normal")
+            if action == "clear":
+                self.log_text.delete("1.0", "end")
+            elif action == "append":
+                self.log_text.insert("end", f"{msg}\n")
+                self.log_text.see("end")
+            self.log_text.configure(state="disabled")
 
     def log(self, msg):
-        if hasattr(self, 'log_text') and self.log_text.winfo_exists():
-            self.log_text.config(state="normal")
-            self.log_text.insert("end", f"{msg}\n")
-            self.log_text.see("end")
-            self.log_text.config(state="disabled")
+        print(msg)
+        self._act_on_log("append", msg)
 
-    def clear_log(self):
-        if hasattr(self, 'log_text') and self.log_text.winfo_exists():
-            self.log_text.config(state="normal")
-            self.log_text.delete(1.0, "end")
-            self.log_text.config(state="disabled")
+    def open_about_window(self):
+        if self.about_window and self.about_window.winfo_exists():
+            self.about_window.lift()
+            return
+
+        self.about_window = ctk.CTkToplevel(self.root)
+        self.about_window.title("ℹ️ About")
+        self.about_window.geometry("500x350")
+        self.about_window.transient(self.root)
+        self.about_window.resizable(False, False)
+
+        text = """
+▶️ YouTube Video Downloader (Modern UI)
+Version: 3.0.0
+
+Created by: Rudransha Gupta
+GitHub: github.com/0x-rudra
+LinkedIn: linkedin.com/in/rudransha-gupta-6b8051296
+Twitter/X: @0x_rudra3000
+
+Powered by:
+• yt-dlp for reliable downloads
+• CustomTkinter for modern interfaces
+        """
+
+        textbox = ctk.CTkTextbox(self.about_window, font=ctk.CTkFont(size=14))
+        textbox.pack(fill="both", expand=True, padx=20, pady=20)
+        textbox.insert("1.0", text)
+        textbox.configure(state="disabled")
 
     def start_download(self):
         url = self.url_var.get().strip()
-        if not url or url == "Paste YouTube URL here...":
-            self.log("⚠️ Please enter a valid YouTube URL before downloading.")
-            messagebox.showwarning("Warning", "Please enter a valid YouTube URL")
+        if not url or url == self.url_placeholder:
+            messagebox.showwarning("Missing URL", "Please enter a valid YouTube URL")
             return
 
         self.progress.start()
-        self.status.set("Downloading...")
+        self.status.set("⬇️ Downloading...")
         self.stop_download_flag.clear()
         self.pause_download_flag.clear()
-        self.stop_btn.config(state="normal")
-        self.pause_btn.config(state="normal", text="Pause")
+
+        self.download_btn.configure(state="disabled")
+        self.stop_btn.configure(state="normal")
+        self.pause_btn.configure(state="normal", text="⏸️ Pause")
+
+        self.log("=" * 60)
+        self.log("🚀 Starting download...")
+
         self.download_thread = threading.Thread(target=self.download, args=(url,), daemon=True)
         self.download_thread.start()
 
     def stop_download(self):
         self.stop_download_flag.set()
-        self.status.set("Stopping download...")
-        self.log("⏹️ Stopping download...")
+        self.status.set("🛑 Stopping...")
+        self.log("🛑 Download stopping request sent...")
 
     def toggle_pause(self):
         if not self.pause_download_flag.is_set():
             self.pause_download_flag.set()
-            self.status.set("Paused")
-            self.pause_btn.config(text="Resume")
-            self.log("⏸️ Paused")
+            self.status.set("⏸️ Paused")
+            self.pause_btn.configure(text="▶️ Resume")
+            self.log("⏸️ Download paused")
         else:
             self.pause_download_flag.clear()
-            self.status.set("Downloading...")
-            self.pause_btn.config(text="Pause")
-            self.log("▶️ Resumed")
+            self.status.set("⬇️ Downloading...")
+            self.pause_btn.configure(text="⏸️ Pause")
+            self.log("▶️ Download resumed")
 
     def download(self, url):
         try:
-            path = self.path_var.get().rstrip("/") + "/"
+            path = self.path_var.get().rstrip(os.sep) + os.sep
             os.makedirs(path, exist_ok=True)
-            file_name = self.file_name_var.get().strip()
 
-            # Set output template
-            if file_name:
-                outtmpl = f'{path}{file_name}.%(ext)s'
-            else:
-                outtmpl = f'{path}%(title)s.%(ext)s'
+            file_name = self.file_name_var.get().strip()
+            outtmpl = f'{path}{file_name}.%(ext)s' if file_name else f'{path}%(title)s.%(ext)s'
 
             opts = {
                 'outtmpl': outtmpl,
                 'progress_hooks': [self.progress_hook],
-                'noplaylist': self.download_type.get().lower() != "playlist",
-                'extract_flat': False
+                'noplaylist': self.download_type.get() != "Playlist",
+                'extract_flat': False,
+                'quiet': False
             }
 
-            # Add subtitle options
             if self.sub_var.get():
                 opts.update({
                     'writesubtitles': True,
                     'writeautomaticsub': True,
-                    'subtitleslangs': ['en', 'en-US', 'en-GB'],
+                    'subtitleslangs': ['en', 'en-US'],
                     'subtitlesformat': 'srt/best'
                 })
+                self.log("📝 Subtitles enabled")
 
-            # Configure format based on type
-            if self.format_type_var.get().lower() == "audio":
+            format_type = self.format_type_var.get()
+            if format_type == "Audio":
                 opts.update({
                     'format': 'bestaudio/best',
                     'postprocessors': [{
@@ -264,257 +382,100 @@ class VideoDownloader:
                         'preferredquality': '320',
                     }]
                 })
+                self.log(f"🎵 Audio mode: {self.format_var.get().upper()}")
             else:
-                # Video download
                 quality = self.quality_var.get()
                 video_format = self.format_var.get()
 
-                # Create more specific format selectors based on quality and format
                 if quality == 'best':
-                    format_selector = f'bestvideo[ext={video_format}]+bestaudio/bestvideo+bestaudio/best'
-                elif quality in ['360p', '480p', '720p', '1080p', '2k']:
-                    height = quality.replace('p', '').replace('k', '440' if quality == '2k' else '')
-                    if video_format == 'webm':
-                        format_selector = f'bestvideo[height<={height}][ext=webm]+bestaudio[ext=webm]/bestvideo[height<={height}]+bestaudio/best[height<={height}]'
-                    elif video_format == 'mkv':
-                        format_selector = f'bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<={height}]+bestaudio/best[height<={height}]'
-                    else:  # mp4
-                        format_selector = f'bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<={height}]+bestaudio/best[height<={height}]'
-                else:
                     format_selector = 'bestvideo+bestaudio/best'
+                else:
+                    height = quality.replace('p', '').replace('k', '1440')
+                    format_selector = f'bestvideo[height<={height}]+bestaudio/best[height<={height}]'
 
                 opts['format'] = format_selector
+                opts['merge_output_format'] = video_format
 
-                # Add post-processor for format conversion if needed
                 if video_format != 'mp4':
                     opts['postprocessors'] = [{
                         'key': 'FFmpegVideoConvertor',
                         'preferedformat': video_format
                     }]
+                self.log(f"🎥 Video mode: {quality} @ {video_format.upper()}")
 
-                # Add merge output format
-                opts['merge_output_format'] = video_format
-
-            self.log(f"Starting download with format: {opts.get('format', 'default')}")
-            self.log(f"Selected quality: {self.quality_var.get()}, Format: {self.format_var.get()}")
-            self.log(f"Output template: {outtmpl}")
+            self.log(f"📁 Saving to: {path}")
 
             with YoutubeDL(opts) as ydl:
-                # Check if download was stopped before starting
                 if self.stop_download_flag.is_set():
-                    self.root.after(0, self.download_stopped)
+                    self.root.after(0, self._on_download_stopped)
                     return
-
-                # Log available formats for debugging
-                try:
-                    info = ydl.extract_info(url, download=False)
-                    if 'formats' in info:
-                        self.log("Available formats:")
-                        for fmt in info['formats'][:5]:  # Show first 5 formats
-                            height = fmt.get('height', 'N/A')
-                            ext = fmt.get('ext', 'N/A')
-                            filesize = fmt.get('filesize', 'N/A')
-                            if filesize != 'N/A' and filesize:
-                                filesize_mb = round(filesize / (1024*1024), 1)
-                                self.log(f"  {height}p {ext} - ~{filesize_mb}MB")
-                            else:
-                                self.log(f"  {height}p {ext} - Size unknown")
-                except Exception as e:
-                    self.log(f"Could not fetch format info: {e}")
-
-                # Download the video/playlist
                 ydl.download([url])
 
-            # Check final status
             if self.stop_download_flag.is_set():
-                self.root.after(0, self.download_stopped)
+                self.root.after(0, self._on_download_stopped)
             else:
-                self.root.after(0, self.download_complete)
+                self.root.after(0, self._on_download_complete)
 
         except Exception as e:
             error_msg = str(e)
-            full_error = traceback.format_exc()
             self.log(f"❌ Error: {error_msg}")
-            self.log(f"Full traceback:\n{full_error}")
-            self.root.after(0, lambda: self.download_error(error_msg))
+            self.root.after(0, lambda: self._on_download_error(error_msg))
 
-    def download_stopped(self):
+    def _reset_buttons(self):
         self.progress.stop()
-        self.status.set("Download Stopped")
-        self.stop_btn.config(state="disabled")
-        self.pause_btn.config(state="disabled", text="Pause")
-        self.log("⏹️ Download stopped by user.")
+        self.download_btn.configure(state="normal")
+        self.stop_btn.configure(state="disabled")
+        self.pause_btn.configure(state="disabled", text="⏸️ Pause")
 
-    def download_complete(self):
-        self.progress.stop()
-        self.status.set("Download Complete")
-        self.stop_btn.config(state="disabled")
-        self.pause_btn.config(state="disabled", text="Pause")
+    def _on_download_stopped(self):
+        self._reset_buttons()
+        self.status.set("🛑 Download Stopped")
+        self.log("❌ Download stopped by user")
+
+    def _on_download_complete(self):
+        self._reset_buttons()
+        self.status.set("✅ Download Complete!")
         self.log("✅ Download completed successfully!")
         messagebox.showinfo("Success", "Download finished successfully!")
 
-    def download_error(self, error):
-        self.progress.stop()
-        self.status.set("Download Failed")
-        self.stop_btn.config(state="disabled")
-        self.pause_btn.config(state="disabled", text="Pause")
-        self.log(f"❌ Download failed: {error}")
-        messagebox.showerror("Download Error", f"Download failed:\n{error}")
+    def _on_download_error(self, error):
+        self._reset_buttons()
+        self.status.set("❌ Download Failed")
+        messagebox.showerror("Download Error", f"Failed:\n{error}")
 
     def progress_hook(self, d):
         import time
         try:
-            # Check if download should be stopped
             if self.stop_download_flag.is_set():
-                raise Exception("Download stopped by user.")
+                raise Exception("Stopped by user")
 
-            # Handle pause functionality
             while self.pause_download_flag.is_set():
                 if self.stop_download_flag.is_set():
-                    raise Exception("Download stopped by user.")
+                    raise Exception("Stopped by user")
                 time.sleep(0.1)
 
-            # Remove ANSI escape codes utility
             def strip_ansi(text):
-                ansi_escape = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
-                return ansi_escape.sub('', text)
+                return re.sub(r'\x1B\[[0-?]*[ -/]*[@-~]', '', text)
 
-            # Show destination if available
-            if d.get('filename') and d['status'] == 'downloading' and not hasattr(self, '_dest_logged'):
-                dest_line = f"[download] Destination: {d['filename']}"
-                self.log(strip_ansi(dest_line))
-                self._dest_logged = True
-
-            # Update progress information
             if d['status'] == 'downloading':
                 percent = d.get('_percent_str', 'N/A').strip()
-                # Prefer total_bytes_str, then total_bytes_estimate_str, else show 'Unknown'
-                total = d.get('_total_bytes_str')
-                if not total:
-                    total = d.get('_total_bytes_estimate_str')
-                if not total:
-                    total = 'Unknown'
+                total = d.get('_total_bytes_str') or d.get('_total_bytes_estimate_str') or 'Unknown'
                 speed = d.get('_speed_str', 'N/A').strip()
-                eta = d.get('_eta_str', 'N/A').strip()
-                frag = ""
-                if d.get('fragments') and d.get('fragment_index') and d.get('fragment_count'):
-                    frag = f" (frag {d['fragment_index']}/{d['fragment_count']})"
-                log_line = f"[download] {percent} of {total} at {speed} ETA {eta}{frag}"
+
+                log_line = f"[⬇️] {percent} of {total} @ {speed}"
                 self.log(strip_ansi(log_line))
+                self.root.after(0, lambda: self.status.set(f"Downloading... {percent}"))
+
             elif d['status'] == 'finished':
                 filename = os.path.basename(d.get('filename', 'file'))
-                self.log(f"✅ Finished downloading: {filename}")
-                self.log("🔄 Post-processing...")
-                if hasattr(self, '_dest_logged'):
-                    del self._dest_logged
+                self.log(f"✅ Downloaded: {filename}")
+                self.root.after(0, lambda: self.status.set("🔄 Processing file..."))
 
         except Exception as e:
-            self.log(f"⚠️ Progress error: {e}")
+            self.log(f"⚠️ Progress update error: {e}")
             raise
 
-    def open_about_window(self):
-        if hasattr(self, 'about_window') and self.about_window and self.about_window.winfo_exists():
-            self.about_window.lift()
-            return
-        self.about_window = tk.Toplevel(self.root)
-        self.about_window.title("About")
-        self.about_window.geometry("675x425")
-        self.about_window.resizable(False, False)
-        about_frame = ttk.Frame(self.about_window, padding="20")
-        about_frame.pack(fill="both", expand=True)
-        about_text = (
-            "YouTube Video Downloader\n"
-            "Version: 1.0.0.1\n\n\n"
-            "Created by: Rudransha Gupta\n"
-            "LinkedIn: www.linkedin.com/in/rudransha-gupta-6b8051296\n"
-            "X: https://x.com/0x_rudra3000\n"
-            "GitHub: https://github.com/0x-rudra\n\n\n"
-            "This tool allows you to download YouTube videos and playlists\n"
-            "in various formats and qualities with ease.\n\n"
-            "Updates for this tool will be available on GitHub.\n"
-        )
-        text_widget = tk.Text(about_frame, wrap="word", font=("MV Boli", 15), height=15)
-        text_widget.insert("1.0", about_text)
-        text_widget.config(state="disabled")  # prevent editing but still allow selection
-        text_widget.pack(fill="both", expand=True)
-        ttk.Button(about_frame, text="Close", command=self.about_window.destroy).pack(pady=20)
-
-    def fetch_video_details(self):
-        url = self.url_var.get().strip()
-        if not url or url == "Paste YouTube URL here...":
-            messagebox.showwarning("Warning", "Please enter a valid YouTube URL")
-            return
-
-        self.status.set("🔎 Fetching video info...")
-        self.log("🔍 Fetching video information...")
-
-        def fetch_info():
-            try:
-                ydl_opts = {
-                    'quiet': True,
-                    'no_warnings': True,
-                    'skip_download': True,
-                    'extract_flat': False
-                }
-
-                with YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(url, download=False)
-
-                    # Handle playlists
-                    if 'entries' in info:
-                        playlist_title = info.get('title', 'Unknown Playlist')
-                        entry_count = len(info['entries'])
-                        first_video = info['entries'][0] if info['entries'] else None
-
-                        if first_video:
-                            details = f"Playlist: {playlist_title}\n"
-                            details += f"Videos: {entry_count}\n"
-                            details += f"First video: {first_video.get('title', 'Unknown')}\n"
-                            details += f"Duration: {first_video.get('duration', 'Unknown')} seconds\n"
-                            details += f"Uploader: {first_video.get('uploader', 'Unknown')}"
-                        else:
-                            details = f"Playlist: {playlist_title}\nNo videos found"
-                    else:
-                        # Single video
-                        title = info.get('title', 'Unknown Title')
-                        duration = info.get('duration', 'Unknown')
-                        uploader = info.get('uploader', 'Unknown')
-                        view_count = info.get('view_count', 'Unknown')
-                        upload_date = info.get('upload_date', 'Unknown')
-
-                        details = f"Title: {title}\n"
-                        details += f"Duration: {duration} seconds\n"
-                        details += f"Uploader: {uploader}\n"
-                        details += f"Views: {view_count}\n"
-                        details += f"Upload Date: {upload_date}"
-
-                    # Update UI in main thread
-                    def update_ui():
-                        self.info_text.config(state="normal")
-                        self.info_text.delete(1.0, "end")
-                        self.info_text.insert("end", details)
-                        self.info_text.config(state="disabled")
-                        self.status.set("✅ Video info loaded")
-                        self.log("✅ Video information loaded successfully")
-
-                    self.root.after(0, update_ui)
-
-            except Exception as e:
-                error_msg = str(e)
-                self.log(f"❌ Error fetching video info: {error_msg}")
-
-                def show_error():
-                    self.status.set("❌ Error fetching info")
-                    messagebox.showerror("Error", f"Failed to fetch video info:\n{error_msg}")
-
-                self.root.after(0, show_error)
-
-        # Run in separate thread to avoid blocking UI
-        info_thread = threading.Thread(target=fetch_info, daemon=True)
-        info_thread.start()
-
-
 if __name__ == "__main__":
-    root = tk.Tk()
-    app = VideoDownloader(root)
-    root.mainloop()
+    app_root = ctk.CTk()
+    app = VideoDownloader(app_root)
+    app_root.mainloop()
