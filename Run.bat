@@ -1,21 +1,79 @@
 @echo off
-title Launching YouTube Downloader
+title 🎬 YouTube Downloader - Launching...
+setlocal enabledelayedexpansion
 
-:: Optional: Confirm Python is installed
+:: Change to script directory
+cd /d "%~dp0"
+
+:: Check if Python is installed
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo ❌ Python is not installed. Please install Python 3.10+ first.
+    echo.
+    echo ❌ ERROR: Python is not installed or not in PATH
+    echo.
+    echo 📥 Please install Python 3.10 or higher from: https://www.python.org/downloads/
+    echo 🔧 During installation, make sure to check "Add Python to PATH"
+    echo.
     pause
-    exit /b
+    exit /b 1
 )
 
-:: Optional: Confirm yt-dlp is installed
-python -c "import yt_dlp" 2>nul
+:: Display Python version
+echo 🐍 Found Python:
+python --version
+echo.
+
+:: Check if virtual environment exists, if not create it
+if not exist ".venv\" (
+    echo 📦 Creating virtual environment...
+    python -m venv .venv
+    if errorlevel 1 (
+        echo ❌ Failed to create virtual environment.
+        pause
+        exit /b 1
+    )
+    echo ✅ Virtual environment created.
+)
+
+:: Activate virtual environment
+call .venv\Scripts\activate.bat
 if errorlevel 1 (
-    echo ❌ Missing dependency: yt-dlp
-    echo Installing yt-dlp now...
-    pip install yt-dlp
+    echo ❌ Failed to activate virtual environment.
+    pause
+    exit /b 1
 )
 
-:: Run your GUI script silently (no console)
+:: Upgrade pip silently
+python -m pip install --upgrade pip -q >nul 2>&1
+
+:: Check and install yt-dlp
+python -c "import yt_dlp" >nul 2>&1
+if errorlevel 1 (
+    echo 📥 Installing yt-dlp...
+    pip install yt-dlp -q
+)
+
+:: Check and install customtkinter
+python -c "import customtkinter" >nul 2>&1
+if errorlevel 1 (
+    echo 📥 Installing customtkinter...
+    pip install customtkinter -q
+)
+
+:: Check and install Pillow
+python -c "import PIL" >nul 2>&1
+if errorlevel 1 (
+    echo 📥 Installing Pillow...
+    pip install Pillow -q
+)
+
+echo.
+echo ✅ All dependencies ready!
+echo 🚀 Launching YouTube Downloader...
+echo.
+
+:: Run the application with pythonw (no console window)
+timeout /t 1 >nul
 start "" pythonw Main.py
+
+exit /b 0
