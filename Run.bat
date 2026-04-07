@@ -67,6 +67,35 @@ if errorlevel 1 (
     pip install Pillow -q
 )
 
+:: Check and install FFmpeg
+ffmpeg -version >nul 2>&1
+if errorlevel 1 (
+    echo 📥 Installing FFmpeg (required for audio/video conversion)...
+
+    :: Try winget first (Windows 10/11)
+    winget install ffmpeg -q >nul 2>&1
+    if errorlevel 1 (
+        :: If winget fails, try chocolatey
+        choco install ffmpeg -y -q >nul 2>&1
+        if errorlevel 1 (
+            echo.
+            echo ⚠️  FFmpeg could not be installed automatically.
+            echo.
+            echo 📥 Please install FFmpeg manually:
+            echo 🌐 Option 1: https://ffmpeg.org/download.html
+            echo 🌐 Option 2: winget install ffmpeg
+            echo 🌐 Option 3: choco install ffmpeg
+            echo.
+            echo After installation, please restart this script.
+            pause
+            exit /b 1
+        )
+    )
+    echo ✅ FFmpeg installed successfully.
+) else (
+    echo ✅ FFmpeg already installed.
+)
+
 echo.
 echo ✅ All dependencies ready!
 echo 🚀 Launching YouTube Downloader...

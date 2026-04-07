@@ -71,6 +71,7 @@ python Main.py
 ## 📋 Requirements
 
 - **Python:** 3.10 or higher
+- **FFmpeg:** Latest version (auto-installed by Run.bat)
 - **OS:** Windows, macOS, or Linux
 - **Display:** 900x600 minimum resolution
 
@@ -78,6 +79,7 @@ python Main.py
 - `yt-dlp` - YouTube downloading library
 - `customtkinter` - Modern GUI framework
 - `Pillow` - Image processing
+- `FFmpeg` - Audio/video conversion and processing
 
 ---
 
@@ -157,6 +159,15 @@ Youtube-Downloader/
 ### Module Not Found
 - **Issue:** "ModuleNotFoundError: No module named..."
 - **Solution:** The Run.bat will auto-install. If using manual setup, run `pip install -r requirements.txt`
+
+### FFmpeg Not Found
+- **Issue:** "FFmpeg not found" or audio/video conversion fails
+- **Solution:**
+  - **Windows:** Run `winget install ffmpeg` or `choco install ffmpeg`
+  - **macOS:** Run `brew install ffmpeg`
+  - **Linux:** Run `sudo apt install ffmpeg` (Ubuntu/Debian)
+  - Or download from [ffmpeg.org](https://ffmpeg.org/download.html)
+  - After installation, restart the application
 
 ---
 

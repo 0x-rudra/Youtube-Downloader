@@ -1,0 +1,15 @@
+# YouTube Video Downloader - Python Dependencies
+
+# Core downloader
+yt-dlp>=2024.1.1
+
+# GUI Framework
+customtkinter>=5.2.0
+
+# Image Processing
+Pillow>=10.0.0
+
+# Note: FFmpeg must be installed separately
+# Windows: winget install ffmpeg OR choco install ffmpeg
+# macOS: brew install ffmpeg
+# Linux: sudo apt install ffmpeg
