@@ -12,9 +12,9 @@
 
 ### 🎥 Core Download Features
 - ✅ **Download Videos & Playlists** - Paste YouTube URLs for instant downloads
-- ✅ **Multiple Quality Options** - Choose from 360p, 480p, 720p, 1080p, 2K, or best quality
-- ✅ **Audio Extraction** - Download audio-only files in MP3, M4A, or WAV format
-- ✅ **Video Format Selection** - Support for MP4, WebM, and MKV formats
+- ✅ **Multiple Quality Options** - Best available by default, or cap resolution from 144p to 8K
+- ✅ **Audio Extraction** - Keep the original audio stream or export MP3, M4A, or WAV
+- ✅ **Video Format Selection** - Auto preserves the source streams; MP4, WebM, and MKV are also available
 - ✅ **Subtitle Support** - Automatic subtitle download when available
 - ✅ **Custom Filenames** - Personalize downloaded file names
 - ✅ **Pause & Resume** - Control downloads with pause/resume functionality
@@ -68,6 +68,25 @@ python Main.py
 
 ---
 
+### Linux setup
+
+Install the system dependencies for your distribution:
+
+- **Arch / CachyOS:** `sudo pacman -S --needed python tk ffmpeg`
+- **Ubuntu / Debian:** `sudo apt install python3 python3-venv python3-tk ffmpeg`
+
+From the project folder:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python Main.py
+```
+
+If startup reports `libtk8.6.so` or `_tkinter` missing, install the matching Tk
+support for the Python interpreter used to create the virtual environment.
+Installing the pip dependencies alone does not install system Tk.
+
 ## 📋 Requirements
 
 - **Python:** 3.10 or higher
@@ -96,7 +115,7 @@ python Main.py
 ```bash
 python Backup_CLI.py
 ```
-Follow the interactive prompts for URL, directory, filename, and quality selection.
+Follow the prompts for URL, destination, filename, quality, and output format. Press Enter for **Best + Auto**.
 
 ---
 
@@ -120,8 +139,14 @@ Follow the interactive prompts for URL, directory, filename, and quality selecti
 
 ```
 Youtube-Downloader/
-├── Main.py                    # GUI application (CustomTkinter)
+├── Main.py                    # Desktop entry point and startup checks
+├── downloader_ui.py           # Widgets and background-to-UI coordination
+├── downloader_theme.py        # Colors for both desktop themes
+├── download_engine.py         # URL validation, download options, retries, and hooks
+├── download_history.py        # History JSON storage
+├── video_metadata.py          # Video and playlist details
 ├── Backup_CLI.py             # CLI application
+├── download_quality.py       # Shared download quality options
 ├── Run.bat                   # One-click launcher (Windows)
 ├── README.md                 # This file
 ├── LICENSE                   # MIT License
@@ -134,11 +159,19 @@ Youtube-Downloader/
 
 | Setting | Options | Description |
 |---------|---------|-------------|
-| **Video Quality** | 360p, 480p, 720p, 1080p, 2K, Best | Higher = larger file size |
-| **Video Format** | MP4, WebM, MKV | MP4 most compatible |
-| **Audio Format** | MP3, M4A, WAV | MP3 most portable |
+| **Video Quality** | Best, 8K, 4K, 2K, 1080p, 720p, 480p, 360p, 240p, 144p | Best is uncapped; other choices are resolution limits, not guaranteed resolutions |
+| **Video Format** | Auto, MP4, WebM, MKV | Auto keeps a combined stream as delivered or merges separate streams into MKV without re-encoding |
+| **Audio Format** | Original, MP3, M4A, WAV | Original keeps the best available audio-only stream as-is |
 | **Subtitles** | On/Off | Auto-downloads English if available |
 | **Download Type** | Single/Playlist | Playlist downloads all videos |
+
+**Recommended combinations**
+
+- **Best + Auto:** downloads the best separate video and audio streams ranked by yt-dlp, or the best combined stream if separate streams are unavailable. This preserves YouTube's delivered quality, not the creator's original upload.
+- **4K/1080p + Auto:** picks the best video at or below the cap, with the best separate audio when available. No upscaling. Each playlist item is selected independently.
+- **Any video quality + MP4 or WebM:** request a specific output container. This may re-encode when the source streams cannot be merged directly into that container. Choose **MKV** if you want a fixed container without video re-encoding.
+- **Audio + Original:** keeps the original codec and extension, such as Opus in WebM or AAC in M4A. If the source only offers combined streams, choose an audio export format to extract the audio. MP3, M4A, and WAV exports do not improve the source quality.
+
 
 ---
 

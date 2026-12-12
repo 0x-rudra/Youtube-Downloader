@@ -101,8 +101,11 @@ echo ✅ All dependencies ready!
 echo 🚀 Launching YouTube Downloader...
 echo.
 
-:: Run the application with pythonw (no console window)
-timeout /t 1 >nul
-start "" pythonw Main.py
+:: Keep startup errors visible when launched by double-clicking.
+".venv\Scripts\python.exe" Main.py
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
 
 exit /b 0

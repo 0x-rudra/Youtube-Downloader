@@ -34,7 +34,7 @@ env/
 # Environment variables
 .env
 .env.local
-
+.codex
 # IDEs and Editors
 .vscode/
 .idea/
@@ -49,3 +49,7 @@ env/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Other
+.agents
+.aws

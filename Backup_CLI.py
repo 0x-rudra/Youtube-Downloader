@@ -1,6 +1,8 @@
 from yt_dlp import YoutubeDL
 import os
 
+from download_quality import VIDEO_QUALITIES, audio_quality_options, video_quality_options
+
 # === PROMPT USER FOR INPUTS ===
 print("🎥 YT-DLP CLI Downloader\n")
 
@@ -19,42 +21,28 @@ custom_filename = input("📝 Enter custom filename (leave blank to use video ti
 filename_template = custom_filename + ".%(ext)s" if custom_filename else "%(title)s.%(ext)s"
 
 # Quality selection
-print("\n🎚️  Choose the desired quality:")
-print("1. 1080p\n2. 720p\n3. 480p\n4. 360p\n5. Audio only\n6. Best available")
-quality_input = input("Enter the number corresponding to your choice (default: 6): ").strip()
+qualities = (*VIDEO_QUALITIES, "Audio only")
+print("\nChoose the desired quality:")
+for index, quality in enumerate(qualities, start=1):
+    print(f"{index}. {quality}")
+choice = input("Enter a number (default: 1): ").strip()
+quality = dict(zip(map(str, range(1, len(qualities) + 1)), qualities)).get(choice, "Best")
 
-quality_map = {
-    '1': '1080p',
-    '2': '720p',
-    '3': '480p',
-    '4': '360p',
-    '5': 'audio',
-    '6': 'best',
-    '': 'best',
-}
-quality_choice = quality_map.get(quality_input, 'best')
+if quality == "Audio only":
+    file_format = input("Audio format: Original, MP3, M4A, WAV (default: Original): ").strip().lower()
+    if file_format not in {"mp3", "m4a", "wav"}:
+        file_format = "original"
+    quality_options = audio_quality_options(file_format)
+else:
+    container = input("Container: Auto, MP4, WebM, MKV (default: Auto): ").strip().lower()
+    if container not in {"mp4", "webm", "mkv"}:
+        container = "auto"
+    quality_options = video_quality_options(quality, container)
 
-# === FORMAT SELECTION MAP ===
-format_map = {
-    '1080p': 'bestvideo[height<=1080]+bestaudio/best[height<=1080]',
-    '720p':  'bestvideo[height<=720]+bestaudio/best[height<=720]',
-    '480p':  'bestvideo[height<=480]+bestaudio/best[height<=480]',
-    '360p':  'bestvideo[height<=360]+bestaudio/best[height<=360]',
-    'audio': 'bestaudio/best',
-    'best':  'bestvideo+bestaudio/best',
-}
-
-# === YTDLP CONFIGURATION ===
 ydl_opts = {
-    'outtmpl': output_path + filename_template,
-    'format': format_map.get(quality_choice, 'best'),
-    'merge_output_format': 'mp4',
-    'quiet': False,
-    'noplaylist': False,
-    'postprocessors': [{
-        'key': 'FFmpegVideoConvertor',
-        'preferedformat': 'mp4',
-    }],
+    "outtmpl": output_path + filename_template,
+    "noplaylist": False,
+    **quality_options,
 }
 
 # === RUN DOWNLOAD ===
