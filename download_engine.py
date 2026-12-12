@@ -41,7 +41,7 @@ def build_download_options(path, name, playlist, media, file_format, quality, su
         options.update(writesubtitles=True, writeautomaticsub=True,
                        subtitleslangs=["en", "en-US"], subtitlesformat="srt/best")
     if media == "Audio":
-        options.update(audio_quality_options(file_format))
+        options.update(audio_quality_options(file_format, quality))
     else:
         options.update(video_quality_options(quality, file_format))
     return options

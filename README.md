@@ -126,7 +126,9 @@ Recommended release artifacts:
 | macOS Intel | `.app` / `.dmg` | macOS x64 |
 | Linux x64 | AppImage or `.tar.gz` bundle | Linux x64 |
 
-Use PyInstaller or PySide6's `pyside6-deploy` to package each target. Build in
+Use PyInstaller or PySide6's `pyside6-deploy` to package each target. Include
+`Main.qml` and the `icons/` directory (Lucide SVGs and their license) next to
+the bundled application code. Build in
 CI on the target OS, then test on a clean machine with no Python or FFmpeg
 installed. Test video, audio, playlists, subtitles, pause/stop, and opening the
 download folder before publishing.

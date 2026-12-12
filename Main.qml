@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 
 ApplicationWindow {
     id: win
@@ -18,6 +19,7 @@ ApplicationWindow {
     property color edge: dark ? "#5B514E" : "#E6D8C9"
     property color field: dark ? "#302B29" : "#FFF9F0"
     property int page: 0
+    property bool sidebarExpanded: true
     property bool working: false
     property bool paused: false
     property real fraction: 0
@@ -40,6 +42,27 @@ ApplicationWindow {
         font.pixelSize: 14
         renderType: Text.QtRendering
     }
+    component SvgIcon: Item {
+        property alias source: glyph.source
+        property color tint: win.ink
+        implicitWidth: 20
+        implicitHeight: 20
+        Image {
+            id: glyph
+            anchors.fill: parent
+            sourceSize.width: width * 2
+            sourceSize.height: height * 2
+            visible: false
+        }
+        ColorOverlay { anchors.fill: parent; source: glyph; color: parent.tint }
+    }
+    component HoverTip: ToolTip {
+        delay: 450
+        timeout: -1
+        padding: 9
+        palette.toolTipText: win.ink
+        background: Rectangle { radius: 8; color: win.surface; border.color: win.edge }
+    }
     component PillButton: Button {
         id: btn
         property bool primary: false
@@ -49,14 +72,29 @@ ApplicationWindow {
         font.pixelSize: 13
         font.bold: primary || selected
         hoverEnabled: true
-        contentItem: Text {
-            text: btn.text; color: btn.primary ? "#FFFFFF" : win.ink
-            font: btn.font; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        contentItem: Item {
+            Row {
+                anchors.centerIn: parent
+                spacing: 7
+                SvgIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: btn.icon.source
+                    visible: btn.icon.source.toString() !== ""
+                    width: 16; height: 16
+                    tint: btn.primary ? "white" : win.ink
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: btn.text; color: btn.primary ? "white" : win.ink
+                    font: btn.font
+                    visible: text !== ""
+                }
+            }
         }
         background: Rectangle {
             radius: 13
-            color: btn.primary ? win.red : (btn.selected ? (win.dark ? "#54302D" : "#FFE6A1") : (btn.hovered ? (win.dark ? "#423A37" : "#FFF1D8") : win.field))
-            border.color: btn.primary ? win.red : win.edge
+            color: btn.primary ? (btn.hovered ? Qt.lighter(win.red, 1.18) : win.red) : (btn.selected ? (win.dark ? "#54302D" : "#FFE6A1") : (btn.hovered ? (win.dark ? "#423A37" : "#FFF1D8") : win.field))
+            border.color: btn.visualFocus ? win.ink : btn.primary ? win.red : win.edge
             border.width: 1
             Behavior on color { ColorAnimation { duration: 180 } }
         }
@@ -75,27 +113,43 @@ ApplicationWindow {
         font.pixelSize: 13
         contentItem: Text { leftPadding: 13; rightPadding: 25; text: combo.displayText; color: win.ink; font: combo.font; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
         background: Rectangle { radius: 12; color: win.field; border.color: win.edge }
-        indicator: Text { text: "⌄"; color: win.ink; font.pixelSize: 19; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter }
+        indicator: SvgIcon { visible: combo.enabled; source: "icons/chevron-down.svg"; width: 16; height: 16; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
         delegate: ItemDelegate {
             width: combo.width
+            height: 36
             contentItem: Text { text: modelData; color: win.ink; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter }
             background: Rectangle { color: highlighted ? (win.dark ? "#54302D" : "#FFE6A1") : win.surface }
         }
         popup: Popup {
-            y: combo.height + 3; width: combo.width; implicitHeight: contentItem.implicitHeight + 8
+            y: combo.height + 3; width: combo.width
+            implicitHeight: Math.min(combo.count * 36, 252) + topPadding + bottomPadding
             padding: 4
             background: Rectangle { color: win.surface; radius: 12; border.color: win.edge }
-            contentItem: ListView { clip: true; implicitHeight: contentHeight; model: combo.popup.visible ? combo.delegateModel : null; currentIndex: combo.highlightedIndex }
+            contentItem: ListView {
+                clip: true
+                model: combo.delegateModel
+                currentIndex: combo.highlightedIndex
+                ScrollBar.vertical: ScrollBar {}
+            }
         }
     }
     component NavButton: Button {
         id: nav
         property int target: 0
-        width: parent.width
-        height: 51
+        Layout.fillWidth: true
+        implicitHeight: 48
         hoverEnabled: true
-        contentItem: Text { text: nav.text; leftPadding: 18; color: win.page === nav.target ? (win.dark ? "#FFFFFF" : "#1C1C1C") : win.ink; font.pixelSize: 15; font.bold: win.page === nav.target; verticalAlignment: Text.AlignVCenter }
-        background: Rectangle { radius: 14; color: win.page === nav.target ? (win.dark ? "#71302C" : win.yellow) : (nav.hovered ? (win.dark ? "#37302F" : "#FFF2D6") : "transparent"); border.color: win.page === nav.target ? win.edge : "transparent"; Behavior on color { ColorAnimation { duration: 170 } } }
+        contentItem: Item {
+            Row {
+                x: win.sidebarExpanded ? 9 : (parent.width - width) / 2
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 11
+                SvgIcon { source: nav.icon.source }
+                Txt { text: nav.text; visible: win.sidebarExpanded; font.bold: win.page === nav.target }
+            }
+        }
+        background: Rectangle { radius: 12; color: win.page === nav.target ? (win.dark ? "#71302C" : win.yellow) : (nav.hovered ? (win.dark ? "#423A37" : "#FFF2D6") : "transparent"); border.color: nav.visualFocus ? win.ink : nav.hovered || win.page === nav.target ? win.edge : "transparent"; Behavior on color { ColorAnimation { duration: 150 } } }
+        HoverTip { visible: nav.hovered && !win.sidebarExpanded; text: nav.text }
         onClicked: win.page = target
     }
 
@@ -107,24 +161,68 @@ ApplicationWindow {
     RowLayout {
         anchors.fill: parent; anchors.margins: 20; spacing: 18
         GlassCard {
-            Layout.preferredWidth: 210; Layout.fillHeight: true
+            Layout.preferredWidth: win.sidebarExpanded ? 210 : 68
+            Layout.fillHeight: true
+            clip: true
             color: win.dark ? "#2B2726" : "#FFFAF5"
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 17; spacing: 7
-                RowLayout { Layout.topMargin: 14; Layout.bottomMargin: 40; spacing: 9
-                    Rectangle { width: 34; height: 28; radius: 9; color: win.red; Txt { anchors.centerIn: parent; text: "▶"; color: "white"; font.pixelSize: 16 } }
-                    Txt { text: "YT Downloader"; font.pixelSize: 17; font.bold: true }
+                anchors.fill: parent; anchors.margins: 10; spacing: 7
+                RowLayout { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 20; spacing: 8
+                    PillButton {
+                        id: toggleSidebar
+                        implicitWidth: 46
+                        icon.source: win.sidebarExpanded ? "icons/panel-left-close.svg" : "icons/panel-left-open.svg"
+                        Accessible.name: win.sidebarExpanded ? "Collapse menu" : "Expand menu"
+                        onClicked: win.sidebarExpanded = !win.sidebarExpanded
+                        HoverTip { visible: toggleSidebar.hovered; text: toggleSidebar.Accessible.name }
+                    }
+                    Txt { text: "YT Downloader"; visible: win.sidebarExpanded; font.pixelSize: 15; font.bold: true }
                 }
-                NavButton { text: "⇩    Download"; target: 0 }
-                NavButton { text: "◷    History"; target: 1 }
-                NavButton { text: "ⓘ    About"; target: 2 }
+                NavButton { text: "Download"; icon.source: "icons/download.svg"; target: 0 }
+                NavButton { text: "History"; icon.source: "icons/history.svg"; target: 1 }
+                NavButton { text: "About"; icon.source: "icons/info.svg"; target: 2 }
                 Item { Layout.fillHeight: true }
-                Rectangle {
-                    Layout.fillWidth: true; height: 48; radius: 24
-                    color: win.field; border.color: win.edge
-                    RowLayout { anchors.fill: parent; anchors.margins: 4; spacing: 3
-                        PillButton { Layout.fillWidth: true; implicitWidth: 0; implicitHeight: 39; text: "☀"; selected: !win.dark; onClicked: { if (win.dark) backend.toggleTheme() } }
-                        PillButton { Layout.fillWidth: true; implicitWidth: 0; implicitHeight: 39; text: "☾"; selected: win.dark; onClicked: { if (!win.dark) backend.toggleTheme() } }
+                ColumnLayout {
+                    visible: win.sidebarExpanded
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Txt { text: "Appearance"; color: win.muted; font.pixelSize: 12 }
+                    Rectangle {
+                        Layout.fillWidth: true; implicitHeight: 46; radius: 15
+                        color: win.field; border.color: win.edge
+                        Rectangle {
+                            width: (parent.width - 8) / 2
+                            height: parent.height - 8
+                            x: win.dark ? 4 + width : 4
+                            y: 4; radius: 11
+                            color: win.dark ? "#5C3631" : "#FFE3A1"
+                            Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                        }
+                        RowLayout {
+                            anchors.fill: parent; anchors.margins: 4; spacing: 0
+                            Repeater {
+                                model: ["Light", "Dark"]
+                                Button {
+                                    required property int index
+                                    required property string modelData
+                                    Layout.fillWidth: true; Layout.fillHeight: true
+                                    text: modelData
+                                    readonly property bool selected: (index === 1) === win.dark
+                                    onClicked: { if (!selected) backend.toggleTheme() }
+                                    contentItem: Txt {
+                                        text: parent.text
+                                        color: parent.selected ? win.ink : win.muted
+                                        font.bold: parent.selected
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: 11; color: "transparent"
+                                        border.color: parent.visualFocus ? win.ink : "transparent"
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -148,7 +246,7 @@ ApplicationWindow {
                             }
                             Item { Layout.fillWidth: true }
                             Rectangle { width: 62; height: 58; radius: 19; color: win.dark ? "#51302D" : "#FFE3AA"; border.color: win.edge
-                                Txt { anchors.centerIn: parent; text: "▶"; color: win.red; font.pixelSize: 29 }
+                                SvgIcon { anchors.centerIn: parent; source: "icons/play.svg"; tint: win.red; width: 30; height: 30 }
                             }
                         }
                         RowLayout { Layout.fillWidth: true; Layout.topMargin: 15; spacing: 9
@@ -161,7 +259,7 @@ ApplicationWindow {
                             RowLayout { anchors.fill: parent; anchors.margins: 15; spacing: 17
                                 Rectangle { Layout.preferredWidth: 210; Layout.fillHeight: true; radius: 13; color: win.dark ? "#40302F" : "#FFE6B9"; clip: true
                                     Image { anchors.fill: parent; source: win.thumbnailUrl; fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
-                                    Txt { anchors.centerIn: parent; text: "▶"; font.pixelSize: 42; color: win.red; visible: win.thumbnailUrl === "" }
+                                    SvgIcon { anchors.centerIn: parent; source: "icons/play.svg"; tint: win.red; width: 38; height: 38; visible: win.thumbnailUrl === "" }
                                 }
                                 ColumnLayout { Layout.fillWidth: true; spacing: 10
                                     Txt { Layout.fillWidth: true; text: win.previewTitle; font.pixelSize: 17; font.bold: true; wrapMode: Text.Wrap }
@@ -173,18 +271,32 @@ ApplicationWindow {
                             ColumnLayout { Layout.fillWidth: true; spacing: 7
                                 Txt { text: "Type"; font.bold: true }
                                 RowLayout { spacing: 6
-                                    PillButton { text: "▷  Video"; selected: media.currentIndex === 0; onClicked: media.currentIndex = 0 }
-                                    PillButton { text: "♫  Audio"; selected: media.currentIndex === 1; onClicked: media.currentIndex = 1 }
+                                    PillButton { text: "Video"; icon.source: "icons/play.svg"; selected: media.currentIndex === 0; onClicked: media.currentIndex = 0 }
+                                    PillButton { text: "Audio"; icon.source: "icons/music.svg"; selected: media.currentIndex === 1; onClicked: media.currentIndex = 1 }
                                 }
                                 Choice { id: media; visible: false; model: ["Video", "Audio"] }
                             }
                             ColumnLayout { Layout.fillWidth: true; spacing: 7
-                                Txt { text: "Quality"; font.bold: true }
-                                Choice { id: quality; Layout.fillWidth: true; model: backend.qualities; enabled: media.currentIndex === 0; opacity: enabled ? 1 : 0.5 }
+                                Txt { text: media.currentIndex === 0 ? "Quality" : "Bitrate"; font.bold: true }
+                                Choice {
+                                    id: quality
+                                    Layout.fillWidth: true
+                                    model: media.currentIndex === 0 ? backend.qualities
+                                         : format.currentText === "mp3" ? backend.audioQualities
+                                         : format.currentText === "original" ? ["Source"]
+                                         : format.currentText === "wav" ? ["Uncompressed"] : ["Best"]
+                                    onModelChanged: currentIndex = 0
+                                    enabled: media.currentIndex === 0 || format.currentText === "mp3"
+                                }
                             }
                             ColumnLayout { Layout.fillWidth: true; spacing: 7
                                 Txt { text: "Format"; font.bold: true }
-                                Choice { id: format; Layout.fillWidth: true; model: media.currentIndex === 0 ? ["auto", "mp4", "webm", "mkv"] : ["original", "mp3", "m4a", "wav"] }
+                                Choice {
+                                    id: format
+                                    Layout.fillWidth: true
+                                    model: media.currentIndex === 0 ? ["auto", "mp4", "webm", "mkv"] : ["mp3", "original", "m4a", "wav"]
+                                    onModelChanged: currentIndex = 0
+                                }
                             }
                         }
                         RowLayout { Layout.fillWidth: true; spacing: 12
@@ -205,7 +317,7 @@ ApplicationWindow {
                         }
                         RowLayout { Layout.fillWidth: true
                             Item { Layout.fillWidth: true }
-                            PillButton { text: working ? "Downloading…" : "⇩   Download"; primary: true; implicitWidth: 270; implicitHeight: 51; enabled: !working
+                            PillButton { text: working ? "Downloading…" : "Download"; icon.source: "icons/download.svg"; primary: true; implicitWidth: 270; implicitHeight: 51; enabled: !working
                                 onClicked: { win.errorText = ""; win.statusText = "Connecting…"; win.fraction = 0; win.working = true; backend.start(url.text, destination.text, media.currentText, quality.currentText, format.currentText, filename.text, subtitles.checked, playlist.checked) }
                             }
                             Item { Layout.fillWidth: true }
@@ -240,7 +352,7 @@ ApplicationWindow {
                         ListView { id: historyList; anchors.fill: parent; anchors.margins: 15; clip: true; spacing: 9; model: backend.history
                             delegate: Rectangle { width: historyList.width; height: 76; radius: 13; color: win.field; border.color: win.edge
                                 RowLayout { anchors.fill: parent; anchors.margins: 12; spacing: 12
-                                    Rectangle { width: 42; height: 42; radius: 12; color: win.dark ? "#53312D" : "#FFE6A1"; Txt { anchors.centerIn: parent; text: "⇩"; font.pixelSize: 22; color: win.red } }
+                                    Rectangle { width: 42; height: 42; radius: 12; color: win.dark ? "#53312D" : "#FFE6A1"; SvgIcon { anchors.centerIn: parent; source: "icons/download.svg"; tint: win.red } }
                                     ColumnLayout { Layout.fillWidth: true
                                         Txt { Layout.fillWidth: true; text: modelData.filename || "Untitled"; font.bold: true; elide: Text.ElideRight }
                                         Txt { Layout.fillWidth: true; text: modelData.timestamp || ""; color: win.muted; elide: Text.ElideRight }
@@ -251,32 +363,154 @@ ApplicationWindow {
                             }
                         }
                         ColumnLayout { anchors.centerIn: parent; visible: historyList.count === 0; spacing: 12
-                            Txt { text: "◷"; font.pixelSize: 52; color: win.red; Layout.alignment: Qt.AlignHCenter }
+                            SvgIcon { source: "icons/history.svg"; tint: win.red; implicitWidth: 44; implicitHeight: 44; Layout.alignment: Qt.AlignHCenter }
                             Txt { text: "No downloads yet"; font.pixelSize: 20; font.bold: true; Layout.alignment: Qt.AlignHCenter }
                             Txt { text: "Your completed downloads will appear here."; color: win.muted; Layout.alignment: Qt.AlignHCenter }
                         }
                     }
                 }
-                // About page — no “Made with PySide6” text
-                ColumnLayout { spacing: 20
-                    Txt { text: "About"; font.pixelSize: 30; font.bold: true; Layout.topMargin: 9 }
-                    GlassCard { Layout.fillWidth: true; implicitHeight: 230
-                        ColumnLayout { anchors.centerIn: parent; spacing: 12
-                            Rectangle { width: 66; height: 60; radius: 18; color: win.red; Layout.alignment: Qt.AlignHCenter
-                                Txt { anchors.centerIn: parent; text: "▶"; font.pixelSize: 28; color: "white" }
+                Flickable {
+                    id: aboutPage
+                    clip: true
+                    contentWidth: width
+                    contentHeight: aboutContent.implicitHeight + 24
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+
+                    ColumnLayout {
+                        id: aboutContent
+                        width: Math.min(aboutPage.width - 24, 820)
+                        x: (aboutPage.width - width) / 2
+                        y: 10
+                        spacing: 16
+
+                        GlassCard {
+                            Layout.fillWidth: true
+                            implicitHeight: aboutHero.implicitHeight + 48
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: win.dark ? "#452A28" : "#FFF0D8" }
+                                GradientStop { position: 1; color: win.surface }
                             }
-                            Txt { text: "YT Downloader"; font.pixelSize: 26; font.bold: true; Layout.alignment: Qt.AlignHCenter }
-                            Txt { text: "A simple, elegant way to save videos and audio."; color: win.muted; Layout.alignment: Qt.AlignHCenter }
+                            RowLayout {
+                                id: aboutHero
+                                anchors.fill: parent
+                                anchors.margins: 24
+                                spacing: 20
+
+                                Rectangle {
+                                    Layout.preferredWidth: 62
+                                    Layout.preferredHeight: 62
+                                    radius: 18
+                                    color: win.red
+                                    SvgIcon {
+                                        anchors.centerIn: parent
+                                        source: "icons/play.svg"
+                                        width: 30; height: 30
+                                        tint: "white"
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 5
+                                    Txt { text: "YT Downloader"; font.pixelSize: 32; font.bold: true }
+                                    Txt {
+                                        Layout.fillWidth: true
+                                        text: "A modern, lightweight desktop application for downloading YouTube videos and audio with ease."
+                                        wrapMode: Text.WordWrap
+                                        color: win.muted
+                                    }
+                                }
+                            }
+                        }
+
+                        GlassCard {
+                            Layout.fillWidth: true
+                            implicitHeight: developerContent.implicitHeight + 48
+                            ColumnLayout {
+                                id: developerContent
+                                anchors.fill: parent
+                                anchors.margins: 24
+                                spacing: 10
+
+                                Txt { text: "About the Developer"; color: win.muted }
+                                Txt { text: "Rudransha Gupta"; font.pixelSize: 23; font.bold: true }
+                                Txt {
+                                    Layout.fillWidth: true
+                                    text: "A Computer Science student and aspiring software developer passionate about building modern, efficient, and user-friendly applications."
+                                    wrapMode: Text.WordWrap
+                                }
+                                Txt {
+                                    Layout.fillWidth: true
+                                    text: "I enjoy exploring new technologies, creating intuitive interfaces, and turning ideas into practical software solutions."
+                                    wrapMode: Text.WordWrap
+                                    color: win.muted
+                                }
+                                Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; implicitHeight: 1; color: win.edge }
+                                Txt { text: "Connect With Me"; font.bold: true; Layout.topMargin: 4 }
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Repeater {
+                                        model: [
+                                            { label: "GitHub", url: "https://github.com/0x-rudra" },
+                                            { label: "LinkedIn", url: "https://www.linkedin.com/in/rudransha-gupta-6b8051296" },
+                                            { label: "X", url: "https://x.com/0x_rudra3000" },
+                                            { label: "Reddit", url: "https://www.reddit.com/u/rudransha_957" }
+                                        ]
+                                        PillButton {
+                                            required property var modelData
+                                            text: modelData.label
+                                            implicitHeight: 36
+                                            onClicked: Qt.openUrlExternally(modelData.url)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        GlassCard {
+                            Layout.fillWidth: true
+                            implicitHeight: releaseContent.implicitHeight + 48
+                            RowLayout {
+                                id: releaseContent
+                                anchors.fill: parent
+                                anchors.margins: 24
+                                spacing: 20
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Txt { text: "Updates & Releases"; font.pixelSize: 18; font.bold: true }
+                                    Txt {
+                                        Layout.fillWidth: true
+                                        text: "For the latest updates, new features, bug fixes, and upcoming releases, visit the project's GitHub repository."
+                                        color: win.muted
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                                PillButton {
+                                    text: "GitHub repository"
+                                    primary: true
+                                    implicitWidth: 150
+                                    onClicked: Qt.openUrlExternally("https://github.com/0x-rudra/Youtube-Downloader")
+                                }
+                            }
+                        }
+
+                        Txt {
+                            Layout.fillWidth: true
+                            text: "Designed & Developed by Rudransha Gupta"
+                            horizontalAlignment: Text.AlignHCenter
+                            font.italic: true
+                            color: win.muted
+                        }
+                        Txt {
+                            Layout.fillWidth: true
+                            text: "Made with passion for clean design and better software."
+                            horizontalAlignment: Text.AlignHCenter
+                            font.bold: true
+                            color: win.muted
                         }
                     }
-                    GlassCard { Layout.fillWidth: true; implicitHeight: 160
-                        ColumnLayout { anchors.fill: parent; anchors.margins: 24; spacing: 12
-                            Txt { text: "About this app"; font.pixelSize: 18; font.bold: true }
-                            Txt { text: "Download videos, playlists and audio with quality and format options."; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                            Txt { text: "Please respect creators' rights and platform terms."; color: win.muted; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                        }
-                    }
-                    Item { Layout.fillHeight: true }
                 }
             }
         }

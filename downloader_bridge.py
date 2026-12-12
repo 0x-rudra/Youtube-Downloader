@@ -8,7 +8,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QFileDialog
 from download_engine import DownloadStopped, build_download_options, describe_download_error, download, is_youtube_url
 from download_history import load_history, save_history
-from download_quality import VIDEO_QUALITIES
+from download_quality import AUDIO_QUALITIES, VIDEO_QUALITIES
 from video_metadata import fetch_details
 
 class DownloaderBridge(QObject):
@@ -45,6 +45,9 @@ class DownloaderBridge(QObject):
 
     @Property('QStringList', constant=True)
     def qualities(self): return VIDEO_QUALITIES
+
+    @Property('QStringList', constant=True)
+    def audioQualities(self): return AUDIO_QUALITIES
 
     @Property(str, constant=True)
     def defaultFolder(self): return self.folder

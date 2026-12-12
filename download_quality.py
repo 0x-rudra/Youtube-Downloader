@@ -1,6 +1,8 @@
 """Shared yt-dlp quality choices for the GUI and backup CLI."""
 
 VIDEO_QUALITIES = ("Best", "8K", "4K", "2K", "1080p", "720p", "480p", "360p", "240p", "144p")
+MP3_BITRATES = (320, 256, 224, 192, 160, 128, 112, 96, 80, 64, 56, 48, 40, 32)
+AUDIO_QUALITIES = ("Best", *(f"{rate} kbps" for rate in MP3_BITRATES))
 RESOLUTION_LIMITS = {"8k": 4320, "4k": 2160, "2k": 1440}
 
 
@@ -20,15 +22,20 @@ def video_quality_options(quality, container="auto"):
     return options
 
 
-def audio_quality_options(file_format="original"):
+def audio_quality_options(file_format="original", quality="Best"):
     if file_format == "original":
         return {"format": "bestaudio"}
+    bitrate = "0"
+    if file_format == "mp3" and quality != "Best":
+        if quality not in AUDIO_QUALITIES:
+            raise ValueError("Choose a supported MP3 bitrate.")
+        bitrate = quality.split()[0]
     return {
         "format": "bestaudio/best",
         "final_ext": file_format,
         "postprocessors": [{
             "key": "FFmpegExtractAudio",
             "preferredcodec": file_format,
-            "preferredquality": "0",
+            "preferredquality": bitrate,
         }],
     }
