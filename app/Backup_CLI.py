@@ -1,55 +1,83 @@
-from yt_dlp import YoutubeDL
-import os
+"""Interactive terminal fallback for YT Downloader."""
 
-from download_quality import VIDEO_QUALITIES, audio_quality_options, video_quality_options
+import sys
+from pathlib import Path
+from threading import Event
 
-# === PROMPT USER FOR INPUTS ===
-print("🎥 YT-DLP CLI Downloader\n")
+from download_engine import (
+    DownloadStopped,
+    build_download_options,
+    describe_download_error,
+    download,
+    is_youtube_url,
+)
+from download_quality import AUDIO_QUALITIES, VIDEO_QUALITIES
+from yt_dlp.utils import DownloadError, ExtractorError
 
-# Video or Playlist URL
-video_url = input("🔗 Enter the YouTube video or playlist URL: ").strip()
 
-# Output directory
-output_path = input("📁 Enter the download directory (default: current folder): ").strip()
-if not output_path:
-    output_path = os.getcwd()
-if not output_path.endswith(os.sep):
-    output_path += os.sep
+def choose(label, choices):
+    """Prompt for a numbered choice, defaulting to the first option."""
+    print(f"\n{label}:")
+    for index, choice in enumerate(choices, start=1):
+        print(f"  {index:2}. {choice}")
 
-# Filename (optional)
-custom_filename = input("📝 Enter custom filename (leave blank to use video title): ").strip()
-filename_template = custom_filename + ".%(ext)s" if custom_filename else "%(title)s.%(ext)s"
+    while True:
+        answer = input("Selection [1]: ").strip()
+        if not answer:
+            return choices[0]
 
-# Quality selection
-qualities = (*VIDEO_QUALITIES, "Audio only")
-print("\nChoose the desired quality:")
-for index, quality in enumerate(qualities, start=1):
-    print(f"{index}. {quality}")
-choice = input("Enter a number (default: 1): ").strip()
-quality = dict(zip(map(str, range(1, len(qualities) + 1)), qualities)).get(choice, "Best")
+        for index, choice in enumerate(choices, start=1):
+            if answer == str(index) or answer.casefold() == choice.casefold():
+                return choice
+        print("Enter an option number or name from the list.")
 
-if quality == "Audio only":
-    file_format = input("Audio format: Original, MP3, M4A, WAV (default: Original): ").strip().lower()
-    if file_format not in {"mp3", "m4a", "wav"}:
-        file_format = "original"
-    quality_options = audio_quality_options(file_format)
-else:
-    container = input("Container: Auto, MP4, WebM, MKV (default: Auto): ").strip().lower()
-    if container not in {"mp4", "webm", "mkv"}:
-        container = "auto"
-    quality_options = video_quality_options(quality, container)
 
-ydl_opts = {
-    "outtmpl": output_path + filename_template,
-    "noplaylist": False,
-    **quality_options,
-}
+def main():
+    print("YT Downloader — Terminal")
+    try:
+        while True:
+            url = input("YouTube video or playlist URL: ").strip()
+            if is_youtube_url(url):
+                break
+            print("Enter a valid YouTube URL.")
 
-# === RUN DOWNLOAD ===
-print("\n⬇️ Starting download...\n")
-try:
-    with YoutubeDL(ydl_opts) as ydl:
-        ydl.download([video_url])
-    print("\n✅ Download completed.")
-except Exception as e:
-    print(f"\n❌ Error occurred: {e}")
+        media = choose("Download type", ("Video", "Audio"))
+        if media == "Audio":
+            file_format = choose("Audio format", ("MP3", "Original", "M4A", "WAV")).lower()
+            quality = choose("MP3 bitrate", AUDIO_QUALITIES) if file_format == "mp3" else "Best"
+        else:
+            quality = choose("Video quality", VIDEO_QUALITIES)
+            file_format = choose("Video format", ("Auto", "MP4", "WebM", "MKV")).lower()
+
+        playlist = choose("For playlist links", ("Full playlist", "Linked video only")) == "Full playlist"
+        subtitles = choose("Download English subtitles", ("No", "Yes")) == "Yes"
+        folder = Path(input("\nSave to [current folder]: ").strip() or ".").expanduser().absolute()
+        filename = input("Filename [video title]: ").strip()
+        options = build_download_options(str(folder), filename, playlist, media, file_format, quality, subtitles)
+
+        print(f"\nSaving to {folder}\n")
+        download(
+            url,
+            str(folder),
+            options,
+            stop=Event(),
+            pause=Event(),
+            report_progress=lambda status, fraction=None: None,  # yt-dlp renders terminal progress.
+            report_file=lambda path: print(f"Saved: {path}"),
+        )
+    except (KeyboardInterrupt, EOFError, DownloadStopped):
+        print("\nDownload cancelled.", file=sys.stderr)
+        return 130
+    except (ValueError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except (DownloadError, ExtractorError) as error:
+        print(describe_download_error(error), file=sys.stderr)
+        return 1
+
+    print("\nDownload complete.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
