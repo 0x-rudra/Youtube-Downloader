@@ -1,36 +1,33 @@
 """Desktop launcher. Run with: python Main.py."""
 
 import sys
+from pathlib import Path
 
 
 def main():
     try:
-        import tkinter
-    except ImportError as error:
-        print(f"Cannot start the GUI: Tk is unavailable ({error}).\n"
-              "Install tk on Arch/CachyOS (sudo pacman -S tk), python3-tk on "
-              "Ubuntu/Debian, or reinstall Windows Python with Tcl/Tk support.",
-              file=sys.stderr)
-        return 1
+        from PySide6.QtCore import QUrl
+        from PySide6.QtQml import QQmlApplicationEngine
+        from PySide6.QtQuickControls2 import QQuickStyle
+        from PySide6.QtWidgets import QApplication
 
-    try:
-        import customtkinter as ctk
-        from downloader_ui import VideoDownloader
+        from downloader_bridge import DownloaderBridge
     except ModuleNotFoundError as error:
         print(f"Cannot start the GUI: {error}.\n"
               "Install dependencies with: python -m pip install -r requirements.txt",
               file=sys.stderr)
         return 1
 
-    ctk.set_appearance_mode("Light")
-    try:
-        root = ctk.CTk()
-    except tkinter.TclError as error:
-        print(f"Cannot open the desktop window: {error}", file=sys.stderr)
+    app = QApplication(sys.argv)
+    app.setApplicationName("YouTube Downloader")
+    QQuickStyle.setStyle("Basic")
+    bridge = DownloaderBridge()
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("backend", bridge)
+    engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().with_name("Main.qml"))))
+    if not engine.rootObjects():
         return 1
-    VideoDownloader(root)
-    root.mainloop()
-    return 0
+    return app.exec()
 
 
 if __name__ == "__main__":

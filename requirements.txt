@@ -4,12 +4,7 @@
 yt-dlp>=2024.1.1
 
 # GUI Framework
-customtkinter>=5.2.0
+PySide6>=6.7
 
-# Image Processing
-Pillow>=10.0.0
-
-# Note: FFmpeg must be installed separately
-# Windows: winget install ffmpeg OR choco install ffmpeg
-# macOS: brew install ffmpeg
-# Linux: sudo apt install ffmpeg
+# FFmpeg is a system dependency for source checkouts. Release builds should
+# bundle ffmpeg and ffprobe for the target platform instead.

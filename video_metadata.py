@@ -13,7 +13,8 @@ def fetch_details(url):
             count = sum(1 for entry in info["entries"] if entry)
             return dict(title=f"📁 Playlist: {info.get('title', 'Unknown Playlist')}",
                         duration=f"{count} videos", uploader="Playlist",
-                        views="", likes="N/A", date="N/A")
+                        views="", likes="N/A", date="N/A",
+                        thumbnail=info.get("thumbnail"))
 
     minutes, seconds = divmod(int(info.get("duration") or 0), 60)
     date = "N/A"
@@ -31,4 +32,5 @@ def fetch_details(url):
         views=f"{views:,} views" if isinstance(views, int) else "Unknown",
         likes=f"{likes:,} likes" if isinstance(likes, int) else "N/A",
         date=date,
+        thumbnail=info.get("thumbnail"),
     )

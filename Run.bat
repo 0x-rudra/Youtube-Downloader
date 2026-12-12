@@ -53,23 +53,21 @@ if errorlevel 1 (
     pip install yt-dlp -q
 )
 
-:: Check and install customtkinter
-python -c "import customtkinter" >nul 2>&1
+:: Check and install PySide6
+python -c "import PySide6" >nul 2>&1
 if errorlevel 1 (
-    echo 📥 Installing customtkinter...
-    pip install customtkinter -q
+    echo 📥 Installing PySide6...
+    pip install PySide6 -q
 )
 
-:: Check and install Pillow
-python -c "import PIL" >nul 2>&1
-if errorlevel 1 (
-    echo 📥 Installing Pillow...
-    pip install Pillow -q
-)
 
 :: Check and install FFmpeg
-ffmpeg -version >nul 2>&1
-if errorlevel 1 (
+where ffmpeg >nul 2>&1
+set "FFMPEG_MISSING=%errorlevel%"
+where ffprobe >nul 2>&1
+set "FFPROBE_MISSING=%errorlevel%"
+if "%FFMPEG_MISSING%%FFPROBE_MISSING%"=="00" goto ffmpeg_ready
+
     echo 📥 Installing FFmpeg (required for audio/video conversion)...
 
     :: Try winget first (Windows 10/11)
@@ -92,8 +90,20 @@ if errorlevel 1 (
         )
     )
     echo ✅ FFmpeg installed successfully.
-) else (
-    echo ✅ FFmpeg already installed.
+
+:ffmpeg_ready
+
+where ffmpeg >nul 2>&1
+if errorlevel 1 (
+    echo ❌ FFmpeg is still unavailable. Install it and run this launcher again.
+    pause
+    exit /b 1
+)
+where ffprobe >nul 2>&1
+if errorlevel 1 (
+    echo ❌ FFprobe is still unavailable. Install the complete FFmpeg package and run this launcher again.
+    pause
+    exit /b 1
 )
 
 echo.

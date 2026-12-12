@@ -1,6 +1,6 @@
 # 🎬 YouTube Video Downloader
 
-> A modern, feature-rich YouTube downloader with an elegant GUI built with CustomTkinter. Download videos, playlists, and extract audio with ease.
+> A modern, feature-rich YouTube downloader with a cross-platform PySide6 GUI. Download videos, playlists, and extract audio with ease.
 
 [![Python Version](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -21,24 +21,34 @@
 - ✅ **Download History** - Automatic tracking of all downloaded files
 
 ### 🎨 UI & UX Features
-- ✅ **Modern GUI** - Built with CustomTkinter for professional appearance
-- ✅ **Dual Themes** - Toggle between "Aqua Black" (dark) and "Orange White" (light)
-- ✅ **Theme Persistence** - Themes don't affect active downloads
+- ✅ **Modern GUI** - Built with PySide6 and Qt Quick (QML)
+- ✅ **Dual Themes** - Toggle between a charcoal dark mode and a warm light mode
 - ✅ **Video Information Display** - Real-time metadata (title, uploader, views, likes, date)
 - ✅ **Download History Window** - Browse and track previous downloads
 - ✅ **Path Memory** - Quick access to save locations with breadcrumb display
 - ✅ **Responsive Design** - Smooth, scrollable interface
 
 ### ⚡ Additional Features
-- 🔄 **Auto-Dependency Installation** - Run.bat handles all setup automatically
+- 🔄 **Windows setup launcher** - Run.bat creates the environment and checks FFmpeg
 - 📝 **Advanced Error Handling** - User-friendly error messages for 10+ error types
-- 🛡️ **Download Safety** - Prevents theme switching during active downloads
 - 📊 **Progress Tracking** - Real-time download progress and speed display
 - 🔗 **Clipboard Support** - Copy video URLs to clipboard with one click
 
 ---
 
 ## 🚀 Quick Start
+
+### Which option should I use?
+
+- **Most users:** download the packaged application for their operating system.
+  It starts directly and includes the runtime and FFmpeg, so Python and package
+  managers are not required.
+- **Developers, contributors, and users who want the newest source:** clone the
+  repository and run the OS-specific setup/launcher. This installs dependencies
+  into a local virtual environment and runs the Python source.
+
+The packaged application is the best distribution method; the source launcher
+is the best development and fallback method. Keep both available.
 
 ### Option 1: One-Click Launch (Windows)
 Simply double-click `Run.bat` - everything installs and runs automatically!
@@ -72,8 +82,8 @@ python Main.py
 
 Install the system dependencies for your distribution:
 
-- **Arch / CachyOS:** `sudo pacman -S --needed python tk ffmpeg`
-- **Ubuntu / Debian:** `sudo apt install python3 python3-venv python3-tk ffmpeg`
+- **Arch / CachyOS:** `sudo pacman -S --needed python ffmpeg`
+- **Ubuntu / Debian:** `sudo apt install python3 python3-venv ffmpeg`
 
 From the project folder:
 
@@ -83,21 +93,55 @@ python3 -m venv .venv
 .venv/bin/python Main.py
 ```
 
-If startup reports `libtk8.6.so` or `_tkinter` missing, install the matching Tk
-support for the Python interpreter used to create the virtual environment.
-Installing the pip dependencies alone does not install system Tk.
+
+### macOS setup
+
+Install Python and FFmpeg with Homebrew, then run:
+
+```bash
+brew install python ffmpeg
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python Main.py
+```
+
+## 📦 Releasing an installable application
+
+Yes, this can be released as a normal desktop application. Build one artifact
+per operating system and CPU architecture: a Windows `.exe` does not run on
+macOS or Linux, and a macOS app does not run on Windows.
+
+For a release build, bundle the Python application, its dependencies, and both
+`ffmpeg` and `ffprobe` for that target platform. A bundled copy means users do
+not need Python, FFmpeg, Homebrew, `apt`, `winget`, Chocolatey, or `sudo`.
+Keep the FFmpeg license and notices with the release; the licensing depends on
+how the binary was built.
+
+Recommended release artifacts:
+
+| Platform | Artifact | Build environment |
+|---|---|---|
+| Windows x64 | `.exe` installer or portable `.zip` | Windows x64 |
+| macOS Apple Silicon | `.app` / `.dmg` | macOS arm64 |
+| macOS Intel | `.app` / `.dmg` | macOS x64 |
+| Linux x64 | AppImage or `.tar.gz` bundle | Linux x64 |
+
+Use PyInstaller or PySide6's `pyside6-deploy` to package each target. Build in
+CI on the target OS, then test on a clean machine with no Python or FFmpeg
+installed. Test video, audio, playlists, subtitles, pause/stop, and opening the
+download folder before publishing.
 
 ## 📋 Requirements
 
 - **Python:** 3.10 or higher
-- **FFmpeg:** Latest version (auto-installed by Run.bat)
+- **FFmpeg:** Required for merging/conversion; source checkouts can install it
+  through Windows package managers, while release builds should bundle it
 - **OS:** Windows, macOS, or Linux
 - **Display:** 900x600 minimum resolution
 
 ### Dependencies
 - `yt-dlp` - YouTube downloading library
-- `customtkinter` - Modern GUI framework
-- `Pillow` - Image processing
+- `PySide6` - Cross-platform Qt GUI framework
 - `FFmpeg` - Audio/video conversion and processing
 
 ---
@@ -105,7 +149,8 @@ Installing the pip dependencies alone does not install system Tk.
 ## 🎮 Usage Guide
 
 ### GUI Application
-1. **Launch** - Run `Run.bat` or execute `python Main.py`
+1. **Launch** - Run `Run.bat` on Windows, or execute `python Main.py` after the
+   Linux/macOS setup above
 2. **Enter URL** - Paste a YouTube video or playlist link
 3. **Configure Settings** - Select quality, format, and options
 4. **Download** - Click the download button and monitor progress
@@ -121,17 +166,17 @@ Follow the prompts for URL, destination, filename, quality, and output format. P
 
 ## 🎨 Themes
 
-### Aqua Black (Dark Mode)
-- **Primary Color:** Bright Aqua (#00BCD4)
-- **Background:** Dark Blue-Black (#0A0E27)
-- **Best For:** Night mode, reduced eye strain
+### Dark Mode
+- Charcoal background with a dark navigation rail
+- Red primary action color
+- Best for low-light use
 
-### Orange White (Light Mode)
-- **Primary Color:** Vibrant Orange (#FF9100)
-- **Background:** Clean White (#FFFFFF)
-- **Best For:** Day use, maximum visibility
+### Light Mode
+- White background with warm highlights with a white navigation rail
+- High-contrast red primary action color
+- Best for bright environments
 
-**Switch themes anytime** using the 🎨 button - active downloads won't be interrupted!
+**Switch themes anytime** using the theme control in the left navigation rail.
 
 ---
 
@@ -140,8 +185,8 @@ Follow the prompts for URL, destination, filename, quality, and output format. P
 ```
 Youtube-Downloader/
 ├── Main.py                    # Desktop entry point and startup checks
-├── downloader_ui.py           # Widgets and background-to-UI coordination
-├── downloader_theme.py        # Colors for both desktop themes
+├── Main.qml                   # Qt Quick layout, controls, and themes
+├── downloader_bridge.py       # Connects the QML UI to the shared backend
 ├── download_engine.py         # URL validation, download options, retries, and hooks
 ├── download_history.py        # History JSON storage
 ├── video_metadata.py          # Video and playlist details
@@ -196,7 +241,8 @@ Youtube-Downloader/
 ### FFmpeg Not Found
 - **Issue:** "FFmpeg not found" or audio/video conversion fails
 - **Solution:**
-  - **Windows:** Run `winget install ffmpeg` or `choco install ffmpeg`
+  - **Windows source checkout:** Run `winget install ffmpeg` or `choco install ffmpeg`; `Run.bat` tries these automatically
+  - **Packaged release:** FFmpeg should be bundled; reinstalling Python or FFmpeg should not be necessary
   - **macOS:** Run `brew install ffmpeg`
   - **Linux:** Run `sudo apt install ffmpeg` (Ubuntu/Debian)
   - Or download from [ffmpeg.org](https://ffmpeg.org/download.html)
@@ -250,7 +296,7 @@ This tool is for downloading content you have permission to download. Always res
 Having issues? Try:
 1. Check the Troubleshooting section above
 2. Verify Python 3.10+ is installed
-3. Run `Run.bat` to auto-install dependencies
+3. Run `Run.bat` to set up a source checkout, or use the packaged release
 4. Open an issue on [GitHub](https://github.com/0x-rudra/Youtube-Downloader/issues)
 
 ---
