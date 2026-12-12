@@ -1,4 +1,4 @@
-"""Desktop launcher. Run with: python Main.py."""
+"""Desktop launcher. Run with: python app/Main.py."""
 
 import sys
 from pathlib import Path
@@ -14,7 +14,7 @@ def main():
         from downloader_bridge import DownloaderBridge
     except ModuleNotFoundError as error:
         print(f"Cannot start the GUI: {error}.\n"
-              "Install dependencies with: python -m pip install -r requirements.txt",
+              "Install dependencies with: python -m pip install -r app/requirements.txt",
               file=sys.stderr)
         return 1
 
