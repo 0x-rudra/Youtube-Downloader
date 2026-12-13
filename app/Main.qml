@@ -22,6 +22,7 @@ ApplicationWindow {
     property bool sidebarExpanded: true
     property bool working: false
     property bool paused: false
+    property bool cancelling: false
     property real fraction: 0
     property string statusText: "Ready to download"
     property string previewTitle: "Paste a URL to preview your video"
@@ -29,6 +30,19 @@ ApplicationWindow {
     property var sizeEstimates: ({})
     property string thumbnailUrl: ""
     property string errorText: ""
+    property var lastDownload: null
+    property bool canRetry: false
+
+    function startDownload() {
+        const request = lastDownload
+        canRetry = false
+        errorText = ""
+        statusText = "Connecting…"
+        fraction = 0
+        working = true
+        backend.start(request.url, request.folder, request.media, request.quality,
+                      request.format, request.filename, request.subtitles, request.playlist)
+    }
 
     component GlassCard: Rectangle {
         radius: 22
@@ -68,10 +82,13 @@ ApplicationWindow {
         id: btn
         property bool primary: false
         property bool selected: false
+        property bool destructive: false
+        readonly property color labelColor: primary ? "white"
+            : destructive ? (win.dark ? "#FFAAA4" : "#9D2424") : win.ink
         implicitHeight: 43
         implicitWidth: 106
         font.pixelSize: 13
-        font.bold: primary || selected
+        font.bold: primary || selected || destructive
         hoverEnabled: true
         contentItem: Item {
             Row {
@@ -82,11 +99,11 @@ ApplicationWindow {
                     source: btn.icon.source
                     visible: btn.icon.source.toString() !== ""
                     width: 16; height: 16
-                    tint: btn.primary ? "white" : win.ink
+                    tint: btn.labelColor
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: btn.text; color: btn.primary ? "white" : win.ink
+                    text: btn.text; color: btn.labelColor
                     font: btn.font
                     visible: text !== ""
                 }
@@ -94,8 +111,17 @@ ApplicationWindow {
         }
         background: Rectangle {
             radius: 13
-            color: btn.primary ? (btn.hovered ? Qt.lighter(win.red, 1.18) : win.red) : (btn.selected ? (win.dark ? "#54302D" : "#FFE6A1") : (btn.hovered ? (win.dark ? "#423A37" : "#FFF1D8") : win.field))
-            border.color: btn.visualFocus ? win.ink : btn.primary ? win.red : win.edge
+            color: {
+                if (btn.destructive)
+                    return btn.down ? (win.dark ? "#5A2E2B" : "#F8CECA")
+                         : btn.hovered && btn.enabled ? (win.dark ? "#462A28" : "#FDE9E6") : "transparent"
+                if (btn.primary)
+                    return btn.hovered ? Qt.lighter(win.red, 1.18) : win.red
+                if (btn.selected)
+                    return win.dark ? "#54302D" : "#FFE6A1"
+                return btn.hovered ? (win.dark ? "#423A37" : "#FFF1D8") : win.field
+            }
+            border.color: btn.visualFocus ? win.ink : btn.primary ? win.red : btn.destructive && btn.enabled ? btn.labelColor : win.edge
             border.width: 1
             Behavior on color { ColorAnimation { duration: 180 } }
         }
@@ -361,24 +387,48 @@ ApplicationWindow {
                         RowLayout { Layout.fillWidth: true
                             Item { Layout.fillWidth: true }
                             PillButton { text: working ? "Downloading…" : "Download"; icon.source: "icons/download.svg"; primary: true; implicitWidth: 270; implicitHeight: 51; enabled: !working
-                                onClicked: { win.errorText = ""; win.statusText = "Connecting…"; win.fraction = 0; win.working = true; backend.start(url.text, destination.text, media.currentText, quality.currentText, format.currentText, filename.text, subtitles.checked, playlist.checked) }
+                                onClicked: {
+                                    win.lastDownload = {
+                                        url: url.text,
+                                        folder: destination.text.trim() || backend.defaultFolder,
+                                        media: media.currentText,
+                                        quality: quality.currentText,
+                                        format: format.currentText,
+                                        filename: filename.text,
+                                        subtitles: subtitles.checked,
+                                        playlist: playlist.checked
+                                    }
+                                    win.startDownload()
+                                }
                             }
                             Item { Layout.fillWidth: true }
                         }
-                        GlassCard { Layout.fillWidth: true; implicitHeight: 110
+                        GlassCard { Layout.fillWidth: true; implicitHeight: 116
                             ColumnLayout { anchors.fill: parent; anchors.margins: 15; spacing: 8
                                 RowLayout { Layout.fillWidth: true
-                                    Txt { text: win.paused ? "Paused" : win.statusText; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Txt { text: win.cancelling ? "Cancelling…" : win.paused ? "Paused" : win.statusText; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                                     Txt { text: Math.round(win.fraction * 100) + "%"; color: win.muted }
                                 }
                                 Rectangle { Layout.fillWidth: true; height: 8; radius: 4; color: win.dark ? "#4B4340" : "#EAE0D4"
                                     Rectangle { width: parent.width * win.fraction; height: parent.height; radius: 4; color: win.red; Behavior on width { NumberAnimation { duration: 220 } } }
                                 }
-                                RowLayout { Layout.fillWidth: true
+                                RowLayout { Layout.fillWidth: true; spacing: 8
                                     Txt { text: win.errorText; color: win.red; Layout.fillWidth: true; elide: Text.ElideRight }
-                                    PillButton { text: win.paused ? "Resume" : "Pause"; implicitHeight: 32; enabled: win.working; onClicked: { win.paused = !win.paused; backend.setPaused(win.paused) } }
-                                    PillButton { text: "Stop"; implicitHeight: 32; enabled: win.working; onClicked: backend.stop() }
-                                    PillButton { text: "Open folder"; implicitHeight: 32; onClicked: backend.openFolder(destination.text) }
+                                    PillButton { text: "Retry"; primary: true; implicitHeight: 38; visible: win.canRetry && !win.working; onClicked: win.startDownload() }
+                                    PillButton { text: win.paused ? "Resume" : "Pause"; implicitHeight: 38; visible: win.working; enabled: !win.cancelling; onClicked: { win.paused = !win.paused; backend.setPaused(win.paused) } }
+                                    PillButton {
+                                        text: win.cancelling ? "Cancelling…" : "Cancel download"
+                                        destructive: true
+                                        implicitWidth: 144
+                                        implicitHeight: 38
+                                        visible: win.working
+                                        enabled: !win.cancelling
+                                        onClicked: {
+                                            win.cancelling = true
+                                            backend.stop()
+                                        }
+                                    }
+                                    PillButton { text: "Open folder"; implicitHeight: 38; onClicked: backend.openFolder(destination.text) }
                                 }
                             }
                         }
@@ -566,7 +616,15 @@ ApplicationWindow {
         function onPreviewReady(title, details, thumbnail, estimates) { win.previewTitle = title; win.previewMeta = details; win.thumbnailUrl = thumbnail; win.sizeEstimates = estimates }
         function onPreviewFailed(message) { win.previewTitle = "Preview unavailable"; win.previewMeta = message; win.thumbnailUrl = ""; win.sizeEstimates = ({}) }
         function onProgressChanged(status, progress) { win.working = true; win.statusText = status; if (progress >= 0) win.fraction = Math.max(0, Math.min(1, progress)) }
-        function onFinished(outcome, message) { win.working = false; win.paused = false; win.statusText = outcome === "complete" ? "Download complete" : outcome === "stopped" ? "Download stopped" : "Download failed"; if (outcome === "complete") win.fraction = 1; win.errorText = message }
+        function onFinished(outcome, message) {
+            win.working = false
+            win.paused = false
+            win.cancelling = false
+            win.canRetry = outcome === "failed" && win.lastDownload !== null
+            win.statusText = outcome === "complete" ? "Download complete" : outcome === "stopped" ? "Download cancelled" : "Download failed"
+            if (outcome === "complete") win.fraction = 1
+            win.errorText = message
+        }
         function onDirectoryChanged(path) { destination.text = path }
     }
 }
