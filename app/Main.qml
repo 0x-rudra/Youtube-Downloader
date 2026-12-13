@@ -26,6 +26,7 @@ ApplicationWindow {
     property string statusText: "Ready to download"
     property string previewTitle: "Paste a URL to preview your video"
     property string previewMeta: "Video information will appear here"
+    property var sizeEstimates: ({})
     property string thumbnailUrl: ""
     property string errorText: ""
 
@@ -107,17 +108,28 @@ ApplicationWindow {
         leftPadding: 15; rightPadding: 15
         background: Rectangle { radius: 13; color: win.field; border.color: parent.activeFocus ? win.red : win.edge; border.width: parent.activeFocus ? 2 : 1 }
     }
+    component ChoiceLabel: RowLayout {
+        property string label
+        property string size
+        property font labelFont
+        spacing: 14
+        Text { Layout.fillWidth: true; text: label; font: labelFont; color: win.ink; elide: Text.ElideRight }
+        Text { visible: size !== ""; text: "≈ " + size; font: labelFont; color: win.muted }
+    }
     component Choice: ComboBox {
         id: combo
+        property var optionSize: function(value) { return "" }
         implicitHeight: 46
         font.pixelSize: 13
-        contentItem: Text { leftPadding: 13; rightPadding: 25; text: combo.displayText; color: win.ink; font: combo.font; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+        leftPadding: 13
+        rightPadding: enabled ? 34 : 13
+        contentItem: ChoiceLabel { label: combo.currentText; size: combo.optionSize(label); labelFont: combo.font }
         background: Rectangle { radius: 12; color: win.field; border.color: win.edge }
         indicator: SvgIcon { visible: combo.enabled; source: "icons/chevron-down.svg"; width: 16; height: 16; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
         delegate: ItemDelegate {
-            width: combo.width
+            width: ListView.view ? ListView.view.width : combo.width
             height: 36
-            contentItem: Text { text: modelData; color: win.ink; font.pixelSize: 13; verticalAlignment: Text.AlignVCenter }
+            contentItem: ChoiceLabel { label: modelData; size: combo.optionSize(label); labelFont: combo.font }
             background: Rectangle { color: highlighted ? (win.dark ? "#54302D" : "#FFE6A1") : win.surface }
         }
         popup: Popup {
@@ -250,9 +262,9 @@ ApplicationWindow {
                             }
                         }
                         RowLayout { Layout.fillWidth: true; Layout.topMargin: 15; spacing: 9
-                            Field { id: url; Layout.fillWidth: true; placeholderText: "Paste YouTube video or playlist URL here…"; onAccepted: backend.preview(text); onTextChanged: { backend.invalidatePreview(); win.previewTitle = "Preview"; win.previewMeta = ""; win.thumbnailUrl = "" } }
-                            PillButton { text: "Paste"; onClicked: { url.text = backend.clipboardText(); if (url.text) backend.preview(url.text) } }
-                            PillButton { text: "Fetch"; primary: true; onClicked: { win.previewTitle = "Loading preview…"; backend.preview(url.text) } }
+                            Field { id: url; Layout.fillWidth: true; placeholderText: "Paste YouTube video or playlist URL here…"; onAccepted: backend.preview(text, playlist.checked); onTextChanged: { backend.invalidatePreview(); win.sizeEstimates = ({}); win.previewTitle = "Preview"; win.previewMeta = ""; win.thumbnailUrl = "" } }
+                            PillButton { text: "Paste"; onClicked: { url.text = backend.clipboardText(); if (url.text) backend.preview(url.text, playlist.checked) } }
+                            PillButton { text: "Fetch"; primary: true; onClicked: { win.previewTitle = "Loading preview…"; backend.preview(url.text, playlist.checked) } }
                         }
                         GlassCard {
                             Layout.fillWidth: true; implicitHeight: 148
@@ -287,6 +299,10 @@ ApplicationWindow {
                                          : format.currentText === "wav" ? ["Uncompressed"] : ["Best"]
                                     onModelChanged: currentIndex = 0
                                     enabled: media.currentIndex === 0 || format.currentText === "mp3"
+                                    optionSize: function(value) {
+                                        const key = (media.currentIndex === 0 ? "Video" : format.currentText) + ":" + value
+                                        return win.sizeEstimates[key] || ""
+                                    }
                                 }
                             }
                             ColumnLayout { Layout.fillWidth: true; spacing: 7
@@ -296,6 +312,18 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     model: media.currentIndex === 0 ? ["auto", "mp4", "webm", "mkv"] : ["mp3", "original", "m4a", "wav"]
                                     onModelChanged: currentIndex = 0
+                                    optionSize: function(value) {
+                                        let key = value + ":Best"
+                                        if (media.currentIndex === 0)
+                                            key = "Video:" + quality.currentText
+                                        else if (value === "mp3" && currentText === "mp3")
+                                            key = "mp3:" + quality.currentText
+                                        else if (value === "original")
+                                            key = "original:Source"
+                                        else if (value === "wav")
+                                            key = "wav:Uncompressed"
+                                        return win.sizeEstimates[key] || ""
+                                    }
                                 }
                             }
                         }
@@ -309,7 +337,12 @@ ApplicationWindow {
                         RowLayout { Layout.fillWidth: true; spacing: 16
                             CheckBox { id: subtitles; text: "Download English subtitles (if available)"; checked: false
                                 palette.text: win.ink; palette.highlight: win.red }
-                            CheckBox { id: playlist; text: "Playlist"; palette.text: win.ink; palette.highlight: win.red }
+                            CheckBox { id: playlist; text: "Playlist"; palette.text: win.ink; palette.highlight: win.red
+                                onClicked: {
+                                    win.sizeEstimates = ({})
+                                    if (url.text) backend.preview(url.text, checked)
+                                }
+                            }
                         }
                         RowLayout { Layout.fillWidth: true
                             Txt { text: "Filename (optional)"; color: win.muted }
@@ -325,7 +358,7 @@ ApplicationWindow {
                         GlassCard { Layout.fillWidth: true; implicitHeight: 110
                             ColumnLayout { anchors.fill: parent; anchors.margins: 15; spacing: 8
                                 RowLayout { Layout.fillWidth: true
-                                    Txt { text: win.statusText; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Txt { text: win.paused ? "Paused" : win.statusText; font.bold: true; Layout.fillWidth: true; elide: Text.ElideRight }
                                     Txt { text: Math.round(win.fraction * 100) + "%"; color: win.muted }
                                 }
                                 Rectangle { Layout.fillWidth: true; height: 8; radius: 4; color: win.dark ? "#4B4340" : "#EAE0D4"
@@ -520,8 +553,8 @@ ApplicationWindow {
         contentItem: Label { text: "This removes history entries, not downloaded files."; wrapMode: Text.WordWrap }
     }
     Connections { target: backend
-        function onPreviewReady(title, details, thumbnail) { win.previewTitle = title; win.previewMeta = details; win.thumbnailUrl = thumbnail }
-        function onPreviewFailed(message) { win.previewTitle = "Preview unavailable"; win.previewMeta = message; win.thumbnailUrl = "" }
+        function onPreviewReady(title, details, thumbnail, estimates) { win.previewTitle = title; win.previewMeta = details; win.thumbnailUrl = thumbnail; win.sizeEstimates = estimates }
+        function onPreviewFailed(message) { win.previewTitle = "Preview unavailable"; win.previewMeta = message; win.thumbnailUrl = ""; win.sizeEstimates = ({}) }
         function onProgressChanged(status, progress) { win.working = true; win.statusText = status; if (progress >= 0) win.fraction = Math.max(0, Math.min(1, progress)) }
         function onFinished(outcome, message) { win.working = false; win.paused = false; win.statusText = outcome === "complete" ? "Download complete" : outcome === "stopped" ? "Download stopped" : "Download failed"; if (outcome === "complete") win.fraction = 1; win.errorText = message }
         function onDirectoryChanged(path) { destination.text = path }

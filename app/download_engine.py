@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from yt_dlp import YoutubeDL
 from yt_dlp.postprocessor.common import PostProcessor
-from yt_dlp.utils import DownloadError, ExtractorError
+from yt_dlp.utils import DownloadError, ExtractorError, format_bytes
 
 from download_quality import audio_quality_options, video_quality_options
 
@@ -90,6 +90,9 @@ def download(url, path, options, *, stop, pause, report_progress, report_file, m
                 downloaded = data.get("downloaded_bytes")
                 fraction = min(1, max(0, downloaded / total)) if total and downloaded is not None else None
                 status = "⬇️ Downloading…" if fraction is None else f"⬇️ Downloading… {fraction:.0%}"
+                speed = data.get("speed")
+                if speed is not None:
+                    status += f" · {format_bytes(speed)}/s"
                 report_progress(status, fraction)
 
     def postprocessor_hook(data):

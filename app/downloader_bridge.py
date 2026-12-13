@@ -12,13 +12,14 @@ from download_quality import AUDIO_QUALITIES, VIDEO_QUALITIES
 from video_metadata import fetch_details
 
 class DownloaderBridge(QObject):
-    previewReady = Signal(str, str, str)
+    previewReady = Signal(str, str, str, 'QVariantMap')
     previewFailed = Signal(str)
     progressChanged = Signal(str, float)
     finished = Signal(str, str)
     historyChanged = Signal()
     directoryChanged = Signal(str)
     themeChanged = Signal()
+    _previewEnded = Signal(int, 'QVariantMap', str)
     _fileSaved = Signal(str)
     _downloadEnded = Signal(str, str)
 
@@ -31,6 +32,7 @@ class DownloaderBridge(QObject):
         self._theme = 'dark'
         self.history_path = str(Path.home() / '.youtube_downloader_history.json')
         self.entries = load_history(self.history_path)
+        self._previewEnded.connect(self.finishPreview, Qt.ConnectionType.QueuedConnection)
         self._fileSaved.connect(self.recordFile, Qt.ConnectionType.QueuedConnection)
         self._downloadEnded.connect(self.finishDownload, Qt.ConnectionType.QueuedConnection)
         self.folder = str(Path.home() / 'Downloads')
@@ -58,8 +60,8 @@ class DownloaderBridge(QObject):
     @Slot(result=str)
     def clipboardText(self): return QGuiApplication.clipboard().text().strip()
 
-    @Slot(str)
-    def preview(self, url):
+    @Slot(str, bool)
+    def preview(self, url, playlist=False):
         self.request_id += 1
         rid = self.request_id
         url = url.strip()
@@ -68,15 +70,21 @@ class DownloaderBridge(QObject):
             return
         def work():
             try:
-                d = fetch_details(url)
-                if rid == self.request_id:
-                    title = str(d.get('title', 'Untitled'))
-                    details = f"{d.get('uploader','Unknown channel')}  ·  {d.get('duration','—')}  ·  {d.get('views','—')}"
-                    self.previewReady.emit(title, details, d.get('thumbnail') or '')
+                self._previewEnded.emit(rid, fetch_details(url, playlist), '')
             except Exception as exc:
-                if rid == self.request_id:
-                    self.previewFailed.emit(describe_download_error(exc))
+                self._previewEnded.emit(rid, {}, describe_download_error(exc))
         threading.Thread(target=work, daemon=True).start()
+
+    @Slot(int, 'QVariantMap', str)
+    def finishPreview(self, rid, details, error):
+        if rid != self.request_id:
+            return
+        if error:
+            self.previewFailed.emit(error)
+            return
+        title = str(details.get('title', 'Untitled'))
+        summary = f"{details.get('uploader', 'Unknown channel')}  ·  {details.get('duration', '—')}  ·  {details.get('views', '—')}"
+        self.previewReady.emit(title, summary, details.get('thumbnail') or '', details.get('estimates', {}))
 
     @Slot()
     def invalidatePreview(self): self.request_id += 1
