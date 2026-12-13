@@ -3,7 +3,7 @@ import os
 import threading
 import time
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal, Slot, Property, Qt, QUrl
+from PySide6.QtCore import QObject, Signal, Slot, Property, QSettings, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QFileDialog
 from download_engine import DownloadStopped, build_download_options, describe_download_error, download, is_youtube_url
@@ -18,9 +18,10 @@ class DownloaderBridge(QObject):
     finished = Signal(str, str)
     historyChanged = Signal()
     directoryChanged = Signal(str)
+    recentFoldersChanged = Signal()
     themeChanged = Signal()
     _previewEnded = Signal(int, 'QVariantMap', str)
-    _fileSaved = Signal(str)
+    _fileSaved = Signal(str, str)
     _downloadEnded = Signal(str, str)
 
     def __init__(self):
@@ -35,7 +36,27 @@ class DownloaderBridge(QObject):
         self._previewEnded.connect(self.finishPreview, Qt.ConnectionType.QueuedConnection)
         self._fileSaved.connect(self.recordFile, Qt.ConnectionType.QueuedConnection)
         self._downloadEnded.connect(self.finishDownload, Qt.ConnectionType.QueuedConnection)
-        self.folder = str(Path.home() / 'Downloads')
+        self.settings = QSettings('YoutubeDownloader', 'YoutubeDownloader')
+        previous_folders = self.settings.value('recentFolders', [], type=list)
+        if not self.settings.contains('recentFolders'):
+            previous_folders = [
+                os.path.dirname(entry['path'])
+                for entry in self.entries
+                if isinstance(entry.get('path'), str) and os.path.isabs(entry['path'])
+            ]
+        self._recent_folders = self._latest_folders(previous_folders)
+        if self._recent_folders:
+            self.settings.setValue('recentFolders', self._recent_folders)
+        self.folder = self._recent_folders[0] if self._recent_folders else str(Path.home() / 'Downloads')
+
+    @staticmethod
+    def _latest_folders(folders):
+        unique = {}
+        for folder in folders:
+            unique.setdefault(os.path.normcase(folder), folder)
+            if len(unique) == 3:
+                break
+        return list(unique.values())
 
     @Property(str, notify=themeChanged)
     def theme(self): return self._theme
@@ -53,6 +74,9 @@ class DownloaderBridge(QObject):
 
     @Property(str, constant=True)
     def defaultFolder(self): return self.folder
+
+    @Property('QStringList', notify=recentFoldersChanged)
+    def recentFolders(self): return self._recent_folders
 
     @Property('QVariantList', notify=historyChanged)
     def history(self): return list(self.entries)
@@ -89,9 +113,9 @@ class DownloaderBridge(QObject):
     @Slot()
     def invalidatePreview(self): self.request_id += 1
 
-    @Slot()
-    def browseFolder(self):
-        path = QFileDialog.getExistingDirectory(None, 'Select download folder', self.folder)
+    @Slot(str)
+    def browseFolder(self, destination):
+        path = QFileDialog.getExistingDirectory(None, 'Select download folder', destination.strip() or self.folder)
         if path:
             self.folder = path
             self.directoryChanged.emit(path)
@@ -137,7 +161,8 @@ class DownloaderBridge(QObject):
             def progress(status, fraction=None):
                 self.progressChanged.emit(str(status), float(fraction) if fraction is not None else -1.0)
             try:
-                download(url, folder, opts, stop=self.stop_flag, pause=self.pause_flag, report_progress=progress, report_file=self._fileSaved.emit, max_retries=3)
+                download(url, folder, opts, stop=self.stop_flag, pause=self.pause_flag, report_progress=progress,
+                         report_file=lambda path: self._fileSaved.emit(path, folder), max_retries=3)
             except DownloadStopped:
                 self._downloadEnded.emit('stopped', '')
             except Exception as exc:
@@ -146,8 +171,13 @@ class DownloaderBridge(QObject):
                 self._downloadEnded.emit('complete', '')
         threading.Thread(target=work, daemon=True).start()
 
-    @Slot(str)
-    def recordFile(self, file_path):
+    @Slot(str, str)
+    def recordFile(self, file_path, folder):
+        recent = self._latest_folders([folder, *self._recent_folders])
+        if recent != self._recent_folders:
+            self._recent_folders = recent
+            self.settings.setValue('recentFolders', recent)
+            self.recentFoldersChanged.emit()
         self.entries.insert(0, {
             'filename': os.path.basename(file_path),
             'path': file_path,

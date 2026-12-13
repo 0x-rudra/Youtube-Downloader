@@ -119,11 +119,12 @@ ApplicationWindow {
     component Choice: ComboBox {
         id: combo
         property var optionSize: function(value) { return "" }
+        property real menuWidth: width
         implicitHeight: 46
         font.pixelSize: 13
         leftPadding: 13
         rightPadding: enabled ? 34 : 13
-        contentItem: ChoiceLabel { label: combo.currentText; size: combo.optionSize(label); labelFont: combo.font }
+        contentItem: ChoiceLabel { label: combo.displayText; size: combo.optionSize(combo.currentText); labelFont: combo.font }
         background: Rectangle { radius: 12; color: win.field; border.color: win.edge }
         indicator: SvgIcon { visible: combo.enabled; source: "icons/chevron-down.svg"; width: 16; height: 16; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
         delegate: ItemDelegate {
@@ -133,7 +134,7 @@ ApplicationWindow {
             background: Rectangle { color: highlighted ? (win.dark ? "#54302D" : "#FFE6A1") : win.surface }
         }
         popup: Popup {
-            y: combo.height + 3; width: combo.width
+            x: combo.width - width; y: combo.height + 3; width: combo.menuWidth
             implicitHeight: Math.min(combo.count * 36, 252) + topPadding + bottomPadding
             padding: 4
             background: Rectangle { color: win.surface; radius: 12; border.color: win.edge }
@@ -332,7 +333,16 @@ ApplicationWindow {
                                 Txt { text: "Save to"; font.bold: true }
                                 Field { id: destination; Layout.fillWidth: true; text: backend.defaultFolder }
                             }
-                            PillButton { text: "Browse"; Layout.alignment: Qt.AlignBottom; onClicked: backend.browseFolder() }
+                            Choice {
+                                Layout.alignment: Qt.AlignBottom
+                                Layout.preferredWidth: 144
+                                visible: count > 0
+                                model: backend.recentFolders
+                                displayText: "Recent folders"
+                                menuWidth: destination.width + width + 12
+                                onActivated: destination.text = currentText
+                            }
+                            PillButton { text: "Browse"; Layout.alignment: Qt.AlignBottom; onClicked: backend.browseFolder(destination.text) }
                         }
                         RowLayout { Layout.fillWidth: true; spacing: 16
                             CheckBox { id: subtitles; text: "Download English subtitles (if available)"; checked: false
